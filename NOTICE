@@ -1,0 +1,11 @@
+Rizo BenchLab
+Copyright 2026 the Rizo BenchLab authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes, links or redistributes third-party software, each under its own licence: Chart.js (MIT) and the IBM Plex
+fonts (SIL Open Font License 1.1) in the source tree; and, in the agent bundles, the GNU C Library (LGPL-2.1-or-later,
+statically linked into the Linux helpers), libgcc (GPL-3.0 with the GCC Runtime Library Exception), the MinGW-w64
+runtime, and CPython with its incorporated components (including OpenSSL, under the Apache License 2.0). The complete
+list, versions, licence texts and the location of the corresponding glibc source are in THIRD-PARTY-NOTICES.md and
+in each bundle's licence directory.

@@ -1,0 +1,90 @@
+/* BenchLab design tokens — the single source of truth for colour, type, space and motion.
+   Dark-first. Chart series and status colours come from the validated dataviz palette
+   (validated against --surface-1 #12161c: lightness band, chroma, CVD ΔE, contrast). */
+
+@font-face {
+  font-family: "Plex Sans";
+  src: url(../vendor/fonts/ibm-plex-sans-var.woff2) format("woff2-variations"), url(../vendor/fonts/ibm-plex-sans-var.woff2) format("woff2");
+  font-weight: 100 700; font-stretch: 75% 100%; font-style: normal; font-display: swap;
+}
+@font-face { font-family: "Plex Mono"; src: url(../vendor/fonts/ibm-plex-mono-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url(../vendor/fonts/ibm-plex-mono-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url(../vendor/fonts/ibm-plex-mono-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  font-size: 15px;
+
+
+  /* ---- surfaces: graphite with a faint blue undertone */
+  --bg: #090b0e;            /* page plane */
+  --surface-0: #0d1014;     /* sunken wells: inputs, code, chart plates */
+  --surface-1: #12161c;     /* panels (validated chart surface) */
+  --surface-2: #171c23;     /* raised: hover rows, popovers */
+  --surface-3: #1d232b;     /* pressed / selected */
+  --line-1: #1d232c;        /* hairline */
+  --line-2: #29303a;        /* control border, strong hairline */
+  --line-3: #3a4350;        /* hover border */
+
+  /* ---- ink (text tokens; data colours never colour text) */
+  --ink-1: #e8ecf1;         /* primary          15.9:1 on surface-1 */
+  --ink-2: #b3bcc8;         /* secondary         9.6:1 */
+  --ink-3: #8a94a3;         /* muted / labels    5.9:1 */
+  --ink-4: #5d6674;         /* decorative only (rules, disabled glyphs) */
+  --ink-inverse: #0a0d11;
+
+  /* ---- interaction accent: used for focus, selection, links and the live lamp — not for data */
+  --accent: #7cb8ff;
+  --accent-strong: #4f9cff;
+  --accent-wash: rgb(124 184 255 / 0.10);
+  --accent-line: rgb(124 184 255 / 0.45);
+
+  /* ---- status (reserved meaning; always paired with an icon and a word) */
+  --ok: #0ca30c;      --ok-ink: #3ccf55;      --ok-wash: rgb(12 163 12 / 0.12);
+  --warn: #fab219;    --warn-ink: #fbc24a;    --warn-wash: rgb(250 178 25 / 0.12);
+  --serious: #ec835a; --serious-ink: #f09a77; --serious-wash: rgb(236 131 90 / 0.12);
+  --crit: #d03b3b;    --crit-ink: #f07a7a;    --crit-wash: rgb(208 59 59 / 0.14);
+  --live: var(--accent);
+
+  /* ---- categorical series (fixed order, never cycled; colour follows the run, not its rank) */
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  --ref: #6b7686;           /* reference lines (ideal scaling, baselines) */
+
+  /* ---- type */
+  --font-sans: "Plex Sans", "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Plex Mono", "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-2xs: 0.7333rem;  /* 11px  eyebrows, axis captions (uppercase only) */
+  --fs-xs: 0.8rem;      /* 12px  table meta */
+  --fs-sm: 0.8667rem;   /* 13px  secondary text, table cells */
+  --fs-md: 1rem;        /* 15px  body */
+  --fs-lg: 1.1333rem;   /* 17px  section titles */
+  --fs-xl: 1.4rem;      /* 21px */
+  --fs-2xl: 1.8667rem;  /* 28px  page titles */
+  --fs-3xl: 2.4rem;     /* 36px  readouts */
+  --fs-hero: 3.2rem;    /* 48px  the one hero figure */
+  --lh-tight: 1.15; --lh: 1.5;
+
+  /* ---- space (4px grid) */
+  --sp-1: 0.25rem; --sp-2: 0.5rem; --sp-3: 0.75rem; --sp-4: 1rem; --sp-5: 1.25rem;
+  --sp-6: 1.5rem; --sp-8: 2rem; --sp-10: 2.5rem; --sp-12: 3rem; --sp-16: 4rem;
+  --page-pad: clamp(1rem, 2.2vw, 3rem);
+  --topbar-h: 3.5rem;
+
+  /* ---- shape & depth */
+  --r-xs: 3px; --r-sm: 5px; --r-md: 7px; --r-lg: 10px; --r-pill: 999px;
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line-2);
+  --shadow-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.75), 0 0 0 1px var(--line-2);
+
+  /* ---- motion: short, purposeful; everything collapses under prefers-reduced-motion */
+  --dur-1: 120ms;   /* hover, press, toggles */
+  --dur-2: 200ms;   /* reveals, tab switches */
+  --dur-3: 320ms;   /* page/section entrances, dialogs */
+  --dur-4: 600ms;   /* number count-ups, chart morphs */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-std: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@media (min-width: 2400px) { :root { font-size: 16px; } }
+@media (min-width: 3200px) { :root { font-size: 18px; } }

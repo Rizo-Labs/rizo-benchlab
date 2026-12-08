@@ -1,0 +1,24 @@
+[Unit]
+Description=Rizo BenchLab RAPL energy sampler (read-only; installed only where RAPL counters exist)
+ConditionPathExists=/sys/class/powercap/intel-rapl
+
+[Service]
+Type=simple
+# energy_uj is root-only on current kernels. This helper only reads counters and writes one JSON file.
+ExecStart=/opt/rizobench-agent/current/rizobench-agent power-sampler
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+ReadWritePaths=/var/lib/rizobench-agent-root
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

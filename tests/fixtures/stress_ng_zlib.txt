@@ -1,0 +1,15 @@
+stress-ng: info:  [127063] setting to a 2 secs run per stressor
+stress-ng: info:  [127063] dispatching hogs: 1 zlib
+stress-ng: info:  [127063] note: /proc/sys/kernel/sched_autogroup_enabled is 1 and this can impact scheduling throughput for processes not attached to a tty. Setting this to 0 may improve performance metrics
+stress-ng: metrc: [127063] stressor       bogo ops real time  usr time  sys time   bogo ops/s     bogo ops/s CPU used per       RSS Max
+stress-ng: metrc: [127063]                           (secs)    (secs)    (secs)   (real time) (usr+sys time) instance (%)          (KB)
+stress-ng: metrc: [127063] zlib                 50      2.17      2.20      0.00        23.05          22.64       101.80          4776
+stress-ng: metrc: [127063] miscellaneous metrics:
+stress-ng: metrc: [127063] zlib                  56.98 % compression ratio (geometric mean of 1 instance)
+stress-ng: metrc: [127063] zlib                   1.39 MB/sec compression rate (harmonic mean of 1 instance)
+stress-ng: metrc: [127063] zlib                   3.00 MB compressed (harmonic mean of 1 instance)
+stress-ng: info:  [127063] skipped: 0
+stress-ng: info:  [127063] passed: 1: zlib (1)
+stress-ng: info:  [127063] failed: 0
+stress-ng: info:  [127063] metrics untrustworthy: 0
+stress-ng: info:  [127063] successful run completed in 2.17 secs

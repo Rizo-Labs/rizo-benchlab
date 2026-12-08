@@ -1,0 +1,3 @@
+#!/bin/sh
+# Admin CLI inside the container:  docker compose exec benchlab benchlab create-admin
+cd /opt/benchlab && exec python -m benchlab.cli "$@"

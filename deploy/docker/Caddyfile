@@ -1,0 +1,13 @@
+# TLS front end for Rizo BenchLab (see compose.yaml for the BENCHLAB_TLS modes).
+{
+	skip_install_trust
+	admin off
+}
+
+{$BENCHLAB_HOSTNAME} {
+	tls {$BENCHLAB_TLS}
+	encode zstd gzip
+	# Caddy replaces any client-supplied X-Forwarded-For with the real peer address; BenchLab trusts it only from this
+	# proxy (BENCHLAB_TRUSTED_PROXIES) for its network allow-list and login rate limits.
+	reverse_proxy benchlab:8472
+}

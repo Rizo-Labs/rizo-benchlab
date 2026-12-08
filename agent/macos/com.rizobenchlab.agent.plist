@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.rizobenchlab.agent</string>
+  <key>ProgramArguments</key>
+  <array><string>/Library/RizoBenchLab/current/macos/run-agent.sh</string></array>
+  <key>UserName</key><string>_rizobench</string>
+  <key>GroupName</key><string>_rizobench</string>
+  <key>WorkingDirectory</key><string>/var/db/rizobench-agent</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key>
+  <dict><key>SuccessfulExit</key><false/></dict>
+  <key>ProcessType</key><string>Background</string>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>LowPriorityIO</key><true/>
+  <key>StandardOutPath</key><string>/var/log/rizobench-agent.log</string>
+  <key>StandardErrorPath</key><string>/var/log/rizobench-agent.log</string>
+</dict>
+</plist>

@@ -1,0 +1,1262 @@
+{
+ "source": "Genuine BenchLab 2.5.0 results from a 4-vCPU KVM guest (Debian 13) in an isolated test lab. The demo seeder scales them per synthetic host.",
+ "base": {
+  "threads": 4,
+  "triad_mbs": 72038.2,
+  "mem_ns": 132.092
+ },
+ "tool_versions": {
+  "sysbench": "sysbench 1.0.20",
+  "fio": "fio-3.39",
+  "stress-ng": "stress-ng, version 0.19.02",
+  "openssl": "OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)",
+  "numactl": "installed",
+  "memlat": "benchlab-native 2.1 (pointer-chase, page-size controlled, repeated passes)",
+  "membw": "benchlab-native 2.1 (STREAM-style kernels, pinned spread placement, per-thread timing, start-to-end span)"
+ },
+ "tests": [
+  {
+   "test_id": "cpu.int_single",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "eps",
+     "label": "Events/s (1 thread)",
+     "value": 717.82,
+     "unit": "events/s",
+     "hib": true
+    },
+    {
+     "key": "lat_avg",
+     "label": "Mean event latency",
+     "value": 1.39,
+     "unit": "ms",
+     "hib": false
+    },
+    {
+     "key": "lat_p95",
+     "label": "p95 event latency",
+     "value": 1.42,
+     "unit": "ms",
+     "hib": false
+    }
+   ],
+   "series": {},
+   "commands": [
+    "sysbench cpu --threads=1 --time=5 --cpu-max-prime=20000 run"
+   ],
+   "params": {
+    "threads": 1,
+    "cpu_max_prime": 20000,
+    "duration_s": 5
+   },
+   "tool_version": "sysbench 1.0.20",
+   "workload_v": 1
+  },
+  {
+   "test_id": "cpu.int_multi",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "eps",
+     "label": "Events/s (4 threads)",
+     "value": 2886.13,
+     "unit": "events/s",
+     "hib": true
+    },
+    {
+     "key": "lat_avg",
+     "label": "Mean event latency",
+     "value": 1.38,
+     "unit": "ms",
+     "hib": false
+    }
+   ],
+   "series": {},
+   "commands": [
+    "sysbench cpu --threads=4 --time=5 --cpu-max-prime=20000 run"
+   ],
+   "params": {
+    "threads": 4,
+    "cpu_max_prime": 20000,
+    "duration_s": 5
+   },
+   "tool_version": "sysbench 1.0.20",
+   "workload_v": 1
+  },
+  {
+   "test_id": "cpu.scaling",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "peak_eps",
+     "label": "Peak events/s",
+     "value": 2898.57,
+     "unit": "events/s",
+     "hib": true
+    },
+    {
+     "key": "peak_threads",
+     "label": "Threads at peak",
+     "value": 4.0,
+     "unit": "threads",
+     "hib": true
+    },
+    {
+     "key": "speedup_max",
+     "label": "Speed-up at max threads",
+     "value": 4.0072,
+     "unit": "\u00d7",
+     "hib": true
+    },
+    {
+     "key": "scale_eff",
+     "label": "Scaling efficiency at max threads",
+     "value": 100.1801,
+     "unit": "%",
+     "hib": true
+    },
+    {
+     "key": "marginal_last",
+     "label": "Marginal gain per added thread (last step)",
+     "value": 100.2482,
+     "unit": "%",
+     "hib": true
+    }
+   ],
+   "series": {
+    "scaling": {
+     "x": "threads",
+     "points": [
+      {
+       "x": 1,
+       "eps": 723.34,
+       "speedup": 1.0,
+       "efficiency": 100.0,
+       "marginal_pct": 100.0
+      },
+      {
+       "x": 2,
+       "eps": 1448.3,
+       "speedup": 2.0022396106948324,
+       "efficiency": 100.11198053474162,
+       "marginal_pct": 100.22396106948321
+      },
+      {
+       "x": 4,
+       "eps": 2898.57,
+       "speedup": 4.00720269859264,
+       "efficiency": 100.180067464816,
+       "marginal_pct": 100.24815439489039
+      }
+     ]
+    }
+   },
+   "commands": [
+    "sysbench cpu --threads=1 --time=5 --cpu-max-prime=20000 run",
+    "sysbench cpu --threads=2 --time=5 --cpu-max-prime=20000 run",
+    "sysbench cpu --threads=4 --time=5 --cpu-max-prime=20000 run"
+   ],
+   "params": {
+    "ladder": [
+     1,
+     2,
+     4
+    ],
+    "cpu_max_prime": 20000,
+    "duration_s": 5
+   },
+   "tool_version": "sysbench 1.0.20",
+   "workload_v": 1
+  },
+  {
+   "test_id": "cpu.float",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "single_ops",
+     "label": "Matrix-product bogo-ops/s (1 worker)",
+     "value": 1199.49,
+     "unit": "bogo-ops/s",
+     "hib": true
+    },
+    {
+     "key": "multi_ops",
+     "label": "Matrix-product bogo-ops/s (4 workers)",
+     "value": 4806.96,
+     "unit": "bogo-ops/s",
+     "hib": true
+    }
+   ],
+   "series": {},
+   "commands": [
+    "stress-ng --cpu 1 --cpu-method matrixprod --timeout 5s --metrics",
+    "stress-ng --cpu 4 --cpu-method matrixprod --timeout 5s --metrics"
+   ],
+   "params": {
+    "method": "matrixprod",
+    "threads": 4,
+    "duration_s": 5
+   },
+   "tool_version": "stress-ng, version 0.19.02 (gcc 14.2.0, x86_64 Linux 6.12.118+deb13-cloud-amd64)",
+   "workload_v": 1
+  },
+  {
+   "test_id": "cpu.compress",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "single_ops",
+     "label": "zlib deflate/inflate bogo-ops/s (1 worker)",
+     "value": 76.06,
+     "unit": "bogo-ops/s",
+     "hib": true
+    },
+    {
+     "key": "multi_ops",
+     "label": "zlib deflate/inflate bogo-ops/s (4 workers)",
+     "value": 324.15,
+     "unit": "bogo-ops/s",
+     "hib": true
+    }
+   ],
+   "series": {},
+   "commands": [
+    "stress-ng --zlib 1 --timeout 5s --metrics",
+    "stress-ng --zlib 4 --timeout 5s --metrics"
+   ],
+   "params": {
+    "threads": 4,
+    "duration_s": 5
+   },
+   "tool_version": "stress-ng, version 0.19.02 (gcc 14.2.0, x86_64 Linux 6.12.118+deb13-cloud-amd64)",
+   "workload_v": 1
+  },
+  {
+   "test_id": "cpu.crypto",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "aes-256-gcm_1",
+     "label": "aes-256-gcm 8 KiB blocks (1 thread)",
+     "value": 3671.7168,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "sha256_1",
+     "label": "sha256 8 KiB blocks (1 thread)",
+     "value": 1806.4509,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "chacha20-poly1305_1",
+     "label": "chacha20-poly1305 8 KiB blocks (1 thread)",
+     "value": 2074.3045,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "aes-256-gcm_n",
+     "label": "aes-256-gcm 8 KiB blocks (4 threads)",
+     "value": 14688.5509,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "sha256_n",
+     "label": "sha256 8 KiB blocks (4 threads)",
+     "value": 7217.6173,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "chacha20-poly1305_n",
+     "label": "chacha20-poly1305 8 KiB blocks (4 threads)",
+     "value": 8289.1702,
+     "unit": "MB/s",
+     "hib": true
+    }
+   ],
+   "series": {},
+   "commands": [
+    "openssl speed -seconds 5 -bytes 8192 -evp aes-256-gcm",
+    "openssl speed -seconds 5 -bytes 8192 -evp sha256",
+    "openssl speed -seconds 5 -bytes 8192 -evp ChaCha20-Poly1305",
+    "openssl speed -seconds 5 -bytes 8192 -evp aes-256-gcm -multi 4",
+    "openssl speed -seconds 5 -bytes 8192 -evp sha256 -multi 4",
+    "openssl speed -seconds 5 -bytes 8192 -evp ChaCha20-Poly1305 -multi 4"
+   ],
+   "params": {
+    "threads": 4,
+    "block_bytes": 8192,
+    "duration_s": 5
+   },
+   "tool_version": "OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)",
+   "workload_v": 1
+  },
+  {
+   "test_id": "mem.stream",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "copy_mbs",
+     "label": "Copy bandwidth (4 threads)",
+     "value": 59165.6,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "scale_mbs",
+     "label": "Scale bandwidth (4 threads)",
+     "value": 64400.1,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "add_mbs",
+     "label": "Add bandwidth (4 threads)",
+     "value": 71677.8,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "triad_mbs",
+     "label": "Triad bandwidth (4 threads)",
+     "value": 72038.2,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "read_mbs",
+     "label": "Read bandwidth (4 threads)",
+     "value": 54440.7,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "write_mbs",
+     "label": "Write bandwidth (4 threads)",
+     "value": 46814.3,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "triad_imbalance",
+     "label": "Triad thread imbalance (slowest / fastest thread)",
+     "value": 1.021,
+     "unit": "ratio",
+     "hib": false
+    },
+    {
+     "key": "working_set_mib",
+     "label": "Working set (3 arrays)",
+     "value": 816.0,
+     "unit": "MiB",
+     "hib": true
+    }
+   ],
+   "series": {
+    "trials": [
+     {
+      "copy": {
+       "mb_s": 59165.6,
+       "mb_s_median": 55320.5,
+       "cv": 0.0302,
+       "imbalance": 1.015
+      },
+      "scale": {
+       "mb_s": 64400.1,
+       "mb_s_median": 62333.8,
+       "cv": 0.0213,
+       "imbalance": 1.022
+      },
+      "add": {
+       "mb_s": 71677.8,
+       "mb_s_median": 69955.5,
+       "cv": 0.0283,
+       "imbalance": 1.023
+      },
+      "triad": {
+       "mb_s": 72038.2,
+       "mb_s_median": 70422.6,
+       "cv": 0.0392,
+       "imbalance": 1.021
+      },
+      "read": {
+       "mb_s": 54440.7,
+       "mb_s_median": 53734.4,
+       "cv": 0.0189,
+       "imbalance": 1.01
+      },
+      "write": {
+       "mb_s": 46814.3,
+       "mb_s_median": 43299.2,
+       "cv": 0.0413,
+       "imbalance": 1.01
+      }
+     }
+    ],
+    "summary": {
+     "copy": {
+      "best": 59165.6,
+      "median_rep": 55320.5,
+      "min": 59165.6,
+      "max": 59165.6,
+      "cv_pct": null,
+      "rep_cv": 0.0302,
+      "imbalance": 1.015
+     },
+     "scale": {
+      "best": 64400.1,
+      "median_rep": 62333.8,
+      "min": 64400.1,
+      "max": 64400.1,
+      "cv_pct": null,
+      "rep_cv": 0.0213,
+      "imbalance": 1.022
+     },
+     "add": {
+      "best": 71677.8,
+      "median_rep": 69955.5,
+      "min": 71677.8,
+      "max": 71677.8,
+      "cv_pct": null,
+      "rep_cv": 0.0283,
+      "imbalance": 1.023
+     },
+     "triad": {
+      "best": 72038.2,
+      "median_rep": 70422.6,
+      "min": 72038.2,
+      "max": 72038.2,
+      "cv_pct": null,
+      "rep_cv": 0.0392,
+      "imbalance": 1.021
+     },
+     "read": {
+      "best": 54440.7,
+      "median_rep": 53734.4,
+      "min": 54440.7,
+      "max": 54440.7,
+      "cv_pct": null,
+      "rep_cv": 0.0189,
+      "imbalance": 1.01
+     },
+     "write": {
+      "best": 46814.3,
+      "median_rep": 43299.2,
+      "min": 46814.3,
+      "max": 46814.3,
+      "cv_pct": null,
+      "rep_cv": 0.0413,
+      "imbalance": 1.01
+     }
+    }
+   },
+   "commands": [
+    "membw 272 4 15 1"
+   ],
+   "params": {
+    "threads": 4,
+    "array_mib": 272,
+    "working_set_mib": 816,
+    "reps": 15,
+    "repeats": 1,
+    "pinned": true,
+    "cpus": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "placement": "pinned",
+    "timing": "span",
+    "triad_start_skew_ms": 0.014,
+    "llc_bytes_total": 16777216,
+    "cache_bound_bytes": 69206016,
+    "cache_bound_basis": "worst case for a virtualised topology: L3 per instance x 4 cores (one L3 per core) + L2",
+    "rule_array_mib": 264,
+    "array_to_cache_ratio": 4.12,
+    "dram_qualified": true,
+    "best_of": 14,
+    "headline": "median over trials of each trial's best repetition (STREAM convention per trial)",
+    "byte_counting": "STREAM convention (write-allocate traffic not counted)",
+    "methodology": 2,
+    "duration_s": 5
+   },
+   "tool_version": "benchlab-native 2.1 (STREAM-style kernels, pinned spread placement, per-thread timing, start-to-end span)",
+   "workload_v": 2
+  },
+  {
+   "test_id": "mem.stream_scaling",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "peak_triad",
+     "label": "Peak triad bandwidth",
+     "value": 78360.7,
+     "unit": "MB/s",
+     "hib": true
+    },
+    {
+     "key": "peak_threads",
+     "label": "Threads at peak",
+     "value": 4.0,
+     "unit": "threads",
+     "hib": true
+    },
+    {
+     "key": "sat_threads",
+     "label": "Threads reaching 90% of peak",
+     "value": 4.0,
+     "unit": "threads",
+     "hib": false
+    },
+    {
+     "key": "single_triad",
+     "label": "Single-thread triad bandwidth",
+     "value": 25094.9,
+     "unit": "MB/s",
+     "hib": true
+    }
+   ],
+   "series": {
+    "scaling": {
+     "x": "threads",
+     "points": [
+      {
+       "x": 1,
+       "triad_mbs": 25094.9,
+       "triad_min": 25094.9,
+       "triad_max": 25094.9,
+       "triad_median_rep": 21556.1,
+       "imbalance": 1.0,
+       "copy_mbs": 18893.2,
+       "read_mbs": 13927.7,
+       "speedup": 1.0
+      },
+      {
+       "x": 2,
+       "triad_mbs": 46044.3,
+       "triad_min": 46044.3,
+       "triad_max": 46044.3,
+       "triad_median_rep": 45758.5,
+       "imbalance": 1.035,
+       "copy_mbs": 35390.9,
+       "read_mbs": 28989.6,
+       "speedup": 1.8348070723533467
+      },
+      {
+       "x": 4,
+       "triad_mbs": 78360.7,
+       "triad_min": 78360.7,
+       "triad_max": 78360.7,
+       "triad_median_rep": 77669.4,
+       "imbalance": 1.026,
+       "copy_mbs": 61266.2,
+       "read_mbs": 57124.1,
+       "speedup": 3.1225747064144502
+      }
+     ],
+     "anomalies": []
+    }
+   },
+   "commands": [
+    "membw 272 1 7 1",
+    "membw 272 2 7 1",
+    "membw 272 4 7 1"
+   ],
+   "params": {
+    "ladder": [
+     1,
+     2,
+     4
+    ],
+    "array_mib": 272,
+    "working_set_mib": 816,
+    "reps": 7,
+    "repeats": 1,
+    "cache_bound_bytes": 69206016,
+    "cache_bound_basis": "worst case for a virtualised topology: L3 per instance x 4 cores (one L3 per core) + L2",
+    "rule_array_mib": 264,
+    "array_to_cache_ratio": 4.12,
+    "dram_qualified": true,
+    "methodology": 2,
+    "pinned": true,
+    "placement": "pinned",
+    "peak_rule": "highest ladder point by median-of-trials best, excluding anomalous spikes",
+    "duration_s": 5
+   },
+   "tool_version": "benchlab-native 2.1 (STREAM-style kernels, pinned spread placement, per-thread timing, start-to-end span)",
+   "workload_v": 2
+  },
+  {
+   "test_id": "mem.latency",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "l1_ns",
+     "label": "Latency, smallest set (L1-resident)",
+     "value": 1.047,
+     "unit": "ns",
+     "hib": false
+    },
+    {
+     "key": "mem_ns",
+     "label": "Latency, 256 MiB set (largest, 4k pages)",
+     "value": 132.092,
+     "unit": "ns",
+     "hib": false
+    },
+    {
+     "key": "mem_ns_thp",
+     "label": "Latency, 256 MiB set, huge pages requested",
+     "value": 118.038,
+     "unit": "ns",
+     "hib": false
+    },
+    {
+     "key": "mem_ns_spread",
+     "label": "Largest-set pass spread ((max - min) / median)",
+     "value": 0.1983,
+     "unit": "%",
+     "hib": false
+    }
+   ],
+   "series": {
+    "latency": {
+     "x": "working set KiB",
+     "points": [
+      {
+       "x": 16,
+       "ns": 1.047,
+       "ns_min": 1.044,
+       "ns_max": 1.048
+      },
+      {
+       "x": 32,
+       "ns": 1.047,
+       "ns_min": 1.045,
+       "ns_max": 1.049
+      },
+      {
+       "x": 64,
+       "ns": 3.142,
+       "ns_min": 3.105,
+       "ns_max": 3.146
+      },
+      {
+       "x": 128,
+       "ns": 3.155,
+       "ns_min": 3.147,
+       "ns_max": 3.162
+      },
+      {
+       "x": 256,
+       "ns": 3.541,
+       "ns_min": 3.53,
+       "ns_max": 3.55
+      },
+      {
+       "x": 512,
+       "ns": 6.478,
+       "ns_min": 5.942,
+       "ns_max": 6.725
+      },
+      {
+       "x": 1024,
+       "ns": 9.875,
+       "ns_min": 9.867,
+       "ns_max": 9.885
+      },
+      {
+       "x": 2048,
+       "ns": 10.831,
+       "ns_min": 10.821,
+       "ns_max": 10.837
+      },
+      {
+       "x": 4096,
+       "ns": 11.419,
+       "ns_min": 11.399,
+       "ns_max": 11.426
+      },
+      {
+       "x": 8192,
+       "ns": 12.366,
+       "ns_min": 12.359,
+       "ns_max": 12.387
+      },
+      {
+       "x": 16384,
+       "ns": 40.664,
+       "ns_min": 40.465,
+       "ns_max": 40.861
+      },
+      {
+       "x": 32768,
+       "ns": 101.248,
+       "ns_min": 101.185,
+       "ns_max": 102.0
+      },
+      {
+       "x": 65536,
+       "ns": 117.468,
+       "ns_min": 116.99,
+       "ns_max": 117.885
+      },
+      {
+       "x": 131072,
+       "ns": 126.293,
+       "ns_min": 126.289,
+       "ns_max": 126.43
+      },
+      {
+       "x": 262144,
+       "ns": 132.092,
+       "ns_min": 131.961,
+       "ns_max": 132.223
+      }
+     ],
+     "analysis": {
+      "plateaus": [
+       {
+        "from_kb": 16,
+        "to_kb": 32,
+        "median_ns": 1.047,
+        "points": 2
+       },
+       {
+        "from_kb": 64,
+        "to_kb": 256,
+        "median_ns": 3.155,
+        "points": 3
+       },
+       {
+        "from_kb": 512,
+        "to_kb": 512,
+        "median_ns": 6.478,
+        "points": 1
+       },
+       {
+        "from_kb": 1024,
+        "to_kb": 8192,
+        "median_ns": 11.419,
+        "points": 4
+       },
+       {
+        "from_kb": 16384,
+        "to_kb": 16384,
+        "median_ns": 40.664,
+        "points": 1
+       },
+       {
+        "from_kb": 32768,
+        "to_kb": 262144,
+        "median_ns": 126.293,
+        "points": 4
+       }
+      ],
+      "reported_caches": {
+       "L2": 2097152,
+       "L1d": 262144,
+       "L3": 16777216,
+       "L1i": 262144
+      },
+      "method": "boundary where latency rises >35% between successive working-set sizes (inferred)"
+     }
+    },
+    "thp": {
+     "size_kb": 262144,
+     "ns": 118.038,
+     "ns_min": 117.83,
+     "ns_max": 118.85,
+     "thp_pct": 100.0
+    }
+   },
+   "commands": [
+    "memlat --passes=3 --pin --pages=4k 0.50 16 32 64 128 256 512 1024 2048 4096 8192 16384 32768 65536 131072 262144",
+    "memlat --passes=3 --pin --pages=thp 0.50 262144"
+   ],
+   "params": {
+    "sizes_kib": [
+     16,
+     32,
+     64,
+     128,
+     256,
+     512,
+     1024,
+     2048,
+     4096,
+     8192,
+     16384,
+     32768,
+     65536,
+     131072,
+     262144
+    ],
+    "seconds_per_size": 0.5,
+    "passes": 3,
+    "pages": "4k (MADV_NOHUGEPAGE)",
+    "platform": "linux",
+    "page_bytes": null,
+    "pinned": true,
+    "placement": "pinned",
+    "stride": "random cache-line permutation",
+    "cache_bound_bytes": 69206016,
+    "cache_bound_basis": "worst case for a virtualised topology: L3 per instance x 4 cores (one L3 per core) + L2",
+    "methodology": 2,
+    "thp_pct_largest": 100.0,
+    "thp_pct_4k_pass": 0.0,
+    "thp_policy": "[always] madvise never",
+    "duration_s": 5
+   },
+   "tool_version": "benchlab-native 2.1 (pointer-chase, page-size controlled, repeated passes)",
+   "workload_v": 2
+  },
+  {
+   "test_id": "mem.seq",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "read_1",
+     "label": "sysbench sequential read, 1 thread (1 MiB block, cache-resident)",
+     "value": 52389.58,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "read_4",
+     "label": "sysbench sequential read, 4 threads (1 MiB block, cache-resident)",
+     "value": 201774.84,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "write_1",
+     "label": "sysbench sequential write, 1 thread (1 MiB block, cache-resident)",
+     "value": 23776.01,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "write_4",
+     "label": "sysbench sequential write, 4 threads (1 MiB block, cache-resident)",
+     "value": 28692.34,
+     "unit": "MiB/s",
+     "hib": true
+    }
+   ],
+   "series": {},
+   "commands": [
+    "sysbench memory --threads=1 --time=5 --memory-block-size=1M --memory-total-size=1024G --memory-oper=read --memory-access-mode=seq run",
+    "sysbench memory --threads=4 --time=5 --memory-block-size=1M --memory-total-size=1024G --memory-oper=read --memory-access-mode=seq run",
+    "sysbench memory --threads=1 --time=5 --memory-block-size=1M --memory-total-size=1024G --memory-oper=write --memory-access-mode=seq run",
+    "sysbench memory --threads=4 --time=5 --memory-block-size=1M --memory-total-size=1024G --memory-oper=write --memory-access-mode=seq run"
+   ],
+   "params": {
+    "threads": 4,
+    "block": "1M",
+    "buffer_per_thread_bytes": 1048576,
+    "duration_s": 5
+   },
+   "tool_version": "sysbench 1.0.20",
+   "workload_v": 1
+  },
+  {
+   "test_id": "mem.rand",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "read_1",
+     "label": "sysbench random read, 1 thread (4 KiB block, cache-resident)",
+     "value": 2780.96,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "read_4",
+     "label": "sysbench random read, 4 threads (4 KiB block, cache-resident)",
+     "value": 6625.31,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "write_1",
+     "label": "sysbench random write, 1 thread (4 KiB block, cache-resident)",
+     "value": 2766.69,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "write_4",
+     "label": "sysbench random write, 4 threads (4 KiB block, cache-resident)",
+     "value": 538.58,
+     "unit": "MiB/s",
+     "hib": true
+    }
+   ],
+   "series": {},
+   "commands": [
+    "sysbench memory --threads=1 --time=5 --memory-block-size=4K --memory-total-size=1024G --memory-oper=read --memory-access-mode=rnd run",
+    "sysbench memory --threads=4 --time=5 --memory-block-size=4K --memory-total-size=1024G --memory-oper=read --memory-access-mode=rnd run",
+    "sysbench memory --threads=1 --time=5 --memory-block-size=4K --memory-total-size=1024G --memory-oper=write --memory-access-mode=rnd run",
+    "sysbench memory --threads=4 --time=5 --memory-block-size=4K --memory-total-size=1024G --memory-oper=write --memory-access-mode=rnd run"
+   ],
+   "params": {
+    "threads": 4,
+    "block": "4K",
+    "buffer_per_thread_bytes": 4096,
+    "duration_s": 5
+   },
+   "tool_version": "sysbench 1.0.20",
+   "workload_v": 1
+  },
+  {
+   "test_id": "sto.seq",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "read_mib",
+     "label": "Sequential read (1 MiB, QD16)",
+     "value": 26263.5473,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "write_mib",
+     "label": "Sequential write (1 MiB, QD16)",
+     "value": 3062.7373,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "read_p99",
+     "label": "Read p99 latency",
+     "value": 1351.68,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "write_p99",
+     "label": "Write p99 latency",
+     "value": 14745.6,
+     "unit": "\u00b5s",
+     "hib": false
+    }
+   ],
+   "series": {},
+   "commands": [
+    "fio --name=seqread --filename=/var/lib/rizobench-agent/scratch/rizobench-job-5/sto_seq/fio-seqread.dat --size=256M --rw=read --bs=1M --iodepth=16 --ioengine=libaio --direct=1 --numjobs=1 --runtime=5 --time_based --randrepeat=0 --group_reporting --output-format=json",
+    "fio --name=seqwrite --filename=/var/lib/rizobench-agent/scratch/rizobench-job-5/sto_seq/fio-seqwrite.dat --size=256M --rw=write --bs=1M --iodepth=16 --ioengine=libaio --direct=1 --numjobs=1 --runtime=5 --time_based --randrepeat=0 --group_reporting --output-format=json"
+   ],
+   "params": {
+    "filesystem": "ext2/ext3",
+    "scratch": "default",
+    "scratch_path": "/var/lib/rizobench-agent/scratch/rizobench-job-5",
+    "file_mb": 256,
+    "direct_io": true,
+    "jobs": [
+     {
+      "name": "seqread",
+      "rw": "read",
+      "bs": "1M",
+      "iodepth": 16,
+      "direct": 1,
+      "ioengine": "libaio",
+      "size_mb": 256,
+      "numjobs": 1,
+      "extra": []
+     },
+     {
+      "name": "seqwrite",
+      "rw": "write",
+      "bs": "1M",
+      "iodepth": 16,
+      "direct": 1,
+      "ioengine": "libaio",
+      "size_mb": 256,
+      "numjobs": 1,
+      "extra": []
+     }
+    ],
+    "duration_s": 5
+   },
+   "tool_version": "fio-3.39",
+   "workload_v": 1
+  },
+  {
+   "test_id": "sto.rand",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "read_iops",
+     "label": "Random 4K read (QD32)",
+     "value": 107820.236,
+     "unit": "IOPS",
+     "hib": true
+    },
+    {
+     "key": "write_iops",
+     "label": "Random 4K write (QD32)",
+     "value": 44002.1996,
+     "unit": "IOPS",
+     "hib": true
+    },
+    {
+     "key": "read_mib",
+     "label": "Random read throughput",
+     "value": 421.1728,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "write_mib",
+     "label": "Random write throughput",
+     "value": 171.8836,
+     "unit": "MiB/s",
+     "hib": true
+    },
+    {
+     "key": "read_p99",
+     "label": "Random read p99 latency",
+     "value": 536.576,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "write_p99",
+     "label": "Random write p99 latency",
+     "value": 1368.064,
+     "unit": "\u00b5s",
+     "hib": false
+    }
+   ],
+   "series": {},
+   "commands": [
+    "fio --name=randread --filename=/var/lib/rizobench-agent/scratch/rizobench-job-5/sto_rand/fio-randread.dat --size=256M --rw=randread --bs=4k --iodepth=32 --ioengine=libaio --direct=1 --numjobs=1 --runtime=5 --time_based --randrepeat=0 --group_reporting --output-format=json",
+    "fio --name=randwrite --filename=/var/lib/rizobench-agent/scratch/rizobench-job-5/sto_rand/fio-randwrite.dat --size=256M --rw=randwrite --bs=4k --iodepth=32 --ioengine=libaio --direct=1 --numjobs=1 --runtime=5 --time_based --randrepeat=0 --group_reporting --output-format=json"
+   ],
+   "params": {
+    "filesystem": "ext2/ext3",
+    "scratch": "default",
+    "scratch_path": "/var/lib/rizobench-agent/scratch/rizobench-job-5",
+    "file_mb": 256,
+    "direct_io": true,
+    "jobs": [
+     {
+      "name": "randread",
+      "rw": "randread",
+      "bs": "4k",
+      "iodepth": 32,
+      "direct": 1,
+      "ioengine": "libaio",
+      "size_mb": 256,
+      "numjobs": 1,
+      "extra": []
+     },
+     {
+      "name": "randwrite",
+      "rw": "randwrite",
+      "bs": "4k",
+      "iodepth": 32,
+      "direct": 1,
+      "ioengine": "libaio",
+      "size_mb": 256,
+      "numjobs": 1,
+      "extra": []
+     }
+    ],
+    "duration_s": 5
+   },
+   "tool_version": "fio-3.39",
+   "workload_v": 1
+  },
+  {
+   "test_id": "sto.mixed",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "read_iops",
+     "label": "Mixed 70/30 read IOPS",
+     "value": 53388.3223,
+     "unit": "IOPS",
+     "hib": true
+    },
+    {
+     "key": "write_iops",
+     "label": "Mixed 70/30 write IOPS",
+     "value": 22951.2098,
+     "unit": "IOPS",
+     "hib": true
+    },
+    {
+     "key": "total_iops",
+     "label": "Mixed 70/30 total IOPS",
+     "value": 76339.5321,
+     "unit": "IOPS",
+     "hib": true
+    },
+    {
+     "key": "read_p99",
+     "label": "Mixed read p99 latency",
+     "value": 757.76,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "write_p99",
+     "label": "Mixed write p99 latency",
+     "value": 1433.6,
+     "unit": "\u00b5s",
+     "hib": false
+    }
+   ],
+   "series": {},
+   "commands": [
+    "fio --name=mixed --filename=/var/lib/rizobench-agent/scratch/rizobench-job-5/sto_mixed/fio-mixed.dat --size=256M --rw=randrw --bs=4k --iodepth=32 --ioengine=libaio --direct=1 --numjobs=1 --runtime=5 --time_based --randrepeat=0 --group_reporting --output-format=json --rwmixread=70"
+   ],
+   "params": {
+    "filesystem": "ext2/ext3",
+    "scratch": "default",
+    "scratch_path": "/var/lib/rizobench-agent/scratch/rizobench-job-5",
+    "file_mb": 256,
+    "direct_io": true,
+    "jobs": [
+     {
+      "name": "mixed",
+      "rw": "randrw",
+      "bs": "4k",
+      "iodepth": 32,
+      "direct": 1,
+      "ioengine": "libaio",
+      "size_mb": 256,
+      "numjobs": 1,
+      "extra": [
+       "--rwmixread=70"
+      ]
+     }
+    ],
+    "duration_s": 5
+   },
+   "tool_version": "fio-3.39",
+   "workload_v": 1
+  },
+  {
+   "test_id": "sto.latency",
+   "status": "done",
+   "metrics": [
+    {
+     "key": "read_p50",
+     "label": "QD1 random read p50",
+     "value": 60.16,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "read_p95",
+     "label": "QD1 random read p95",
+     "value": 104.96,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "read_p99",
+     "label": "QD1 random read p99",
+     "value": 118.272,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "write_p50",
+     "label": "QD1 random write p50",
+     "value": 69.12,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "write_p95",
+     "label": "QD1 random write p95",
+     "value": 129.536,
+     "unit": "\u00b5s",
+     "hib": false
+    },
+    {
+     "key": "write_p99",
+     "label": "QD1 random write p99",
+     "value": 171.008,
+     "unit": "\u00b5s",
+     "hib": false
+    }
+   ],
+   "series": {
+    "percentiles": {
+     "x": "percentile",
+     "points": [
+      {
+       "x": "p50",
+       "read_us": 60.16,
+       "write_us": 69.12
+      },
+      {
+       "x": "p95",
+       "read_us": 104.96,
+       "write_us": 129.536
+      },
+      {
+       "x": "p99",
+       "read_us": 118.272,
+       "write_us": 171.008
+      },
+      {
+       "x": "p99.9",
+       "read_us": 158.72,
+       "write_us": 254.976
+      }
+     ]
+    }
+   },
+   "commands": [
+    "fio --name=qd1read --filename=/var/lib/rizobench-agent/scratch/rizobench-job-5/sto_latency/fio-qd1read.dat --size=256M --rw=randread --bs=4k --iodepth=1 --ioengine=libaio --direct=1 --numjobs=1 --runtime=5 --time_based --randrepeat=0 --group_reporting --output-format=json",
+    "fio --name=qd1write --filename=/var/lib/rizobench-agent/scratch/rizobench-job-5/sto_latency/fio-qd1write.dat --size=256M --rw=randwrite --bs=4k --iodepth=1 --ioengine=libaio --direct=1 --numjobs=1 --runtime=5 --time_based --randrepeat=0 --group_reporting --output-format=json"
+   ],
+   "params": {
+    "filesystem": "ext2/ext3",
+    "scratch": "default",
+    "scratch_path": "/var/lib/rizobench-agent/scratch/rizobench-job-5",
+    "file_mb": 256,
+    "direct_io": true,
+    "jobs": [
+     {
+      "name": "qd1read",
+      "rw": "randread",
+      "bs": "4k",
+      "iodepth": 1,
+      "direct": 1,
+      "ioengine": "libaio",
+      "size_mb": 256,
+      "numjobs": 1,
+      "extra": []
+     },
+     {
+      "name": "qd1write",
+      "rw": "randwrite",
+      "bs": "4k",
+      "iodepth": 1,
+      "direct": 1,
+      "ioengine": "libaio",
+      "size_mb": 256,
+      "numjobs": 1,
+      "extra": []
+     }
+    ],
+    "duration_s": 5
+   },
+   "tool_version": "fio-3.39",
+   "workload_v": 1
+  }
+ ]
+}

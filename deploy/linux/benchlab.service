@@ -1,0 +1,45 @@
+[Unit]
+Description=Rizo BenchLab central server
+Documentation=file:///opt/rizo-benchlab/current/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=benchlab
+Group=benchlab
+WorkingDirectory=/opt/rizo-benchlab/current
+EnvironmentFile=/etc/rizobench/benchlab.env
+ExecStartPre=/opt/rizo-benchlab/current/.venv/bin/python -m benchlab.cli migrate
+ExecStart=/opt/rizo-benchlab/current/.venv/bin/python -m benchlab.cli serve
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+StateDirectory=benchlab
+StateDirectoryMode=0750
+UMask=0027
+MemoryMax=2G
+TasksMax=512
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target
