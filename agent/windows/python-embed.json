@@ -1,0 +1,9 @@
+{
+ "version": "3.15.2",
+ "file": "python-3.15.2-embed-amd64.zip",
+ "url": "https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip",
+ "sha256": "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62",
+ "size": 13740486,
+ "pth": "python315._pth",
+ "verified": "24 Nov 2026: SHA-256 equals the digest in python.org's .sigstore bundle (v0.3); the ECDSA signature over the zip verifies with the bundle certificate (SAN hugo@python.org, issuer sigstore-intermediate, OIDC https://github.com/login/oauth, issued 26 Oct 2026 04:23 UTC); Rekor log index 3479114549. Fulcio chain to the Sigstore root and Rekor inclusion proof were not checked (no sigstore client installed)."
+}

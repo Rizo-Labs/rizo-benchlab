@@ -1,0 +1,16 @@
+[Unit]
+Description=Rizo BenchLab online database backup (newest 30 kept)
+
+[Service]
+Type=oneshot
+User=benchlab
+Group=benchlab
+EnvironmentFile=/etc/rizobench/benchlab.env
+WorkingDirectory=/opt/rizo-benchlab/current
+ExecStart=/opt/rizo-benchlab/current/.venv/bin/python -m benchlab.cli backup --keep 30
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/benchlab

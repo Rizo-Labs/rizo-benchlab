@@ -1,0 +1,5 @@
+# Sample TLS front end for a native install (Debian/Ubuntu package "caddy"). Replace the name and certificate paths.
+benchlab.example.internal {
+	tls /etc/caddy/certs/benchlab.pem /etc/caddy/certs/benchlab-key.pem
+	reverse_proxy 127.0.0.1:8472
+}

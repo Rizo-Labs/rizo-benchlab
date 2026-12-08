@@ -1,0 +1,14 @@
+# Sample TLS front end for a native install (nginx). Long-polling agents hold requests for up to ~30 s.
+server {
+    listen 443 ssl;
+    server_name benchlab.example.internal;
+    ssl_certificate     /etc/nginx/certs/benchlab.pem;
+    ssl_certificate_key /etc/nginx/certs/benchlab-key.pem;
+    client_max_body_size 5m;
+    location / {
+        proxy_pass http://127.0.0.1:8472;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_read_timeout 60s;
+    }
+}

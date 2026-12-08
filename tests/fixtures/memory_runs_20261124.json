@@ -1,0 +1,1532 @@
+{
+ "19": {
+  "config": {
+   "duration": 8,
+   "max_threads": 31,
+   "mem_mb": 512,
+   "scratch": "default",
+   "storage_mb": 256,
+   "stream_mb": 0,
+   "tests": [
+    "mem.seq",
+    "mem.rand",
+    "mem.scaling",
+    "mem.stream",
+    "mem.stream_scaling",
+    "mem.numa",
+    "mem.latency"
+   ]
+  },
+  "env": {
+   "facts": {
+    "caches": {
+     "L1d": 524288,
+     "L1i": 524288,
+     "L2": 8388608,
+     "L3": 16777216
+    }
+   },
+   "tool_versions": {
+    "membw": "benchlab-native 1.0 (STREAM-style kernels)"
+   }
+  },
+  "host_id": 3,
+  "id": 19,
+  "snapshot": {
+   "summary": {
+    "cpu": "AMD EPYC 7F52 16-Core Processor",
+    "llc_bytes_total": 16777216,
+    "physical_cores": 16,
+    "ram_kib": 32785584,
+    "threads": 32,
+    "vcpu_topology": null,
+    "virt": "wsl"
+   }
+  },
+  "tests_by_id": {
+   "mem.latency": {
+    "metrics": [
+     {
+      "hib": false,
+      "key": "l1_ns",
+      "label": "Latency, smallest set (L1-resident)",
+      "unit": "ns",
+      "value": 1.058
+     },
+     {
+      "hib": false,
+      "key": "mem_ns",
+      "label": "Latency, 512 MiB set (largest)",
+      "unit": "ns",
+      "value": 162.081
+     }
+    ],
+    "notes": [],
+    "params": {
+     "duration_s": 8,
+     "seconds_per_size": 0.8,
+     "sizes_kib": [
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096,
+      8192,
+      16384,
+      32768,
+      65536,
+      131072,
+      262144,
+      524288
+     ],
+     "stride": "random cache-line permutation"
+    },
+    "series": {
+     "latency": {
+      "analysis": {
+       "method": "boundary where latency rises >35% between successive working-set sizes (inferred)",
+       "plateaus": [
+        {
+         "from_kb": 16,
+         "median_ns": 1.098,
+         "points": 2,
+         "to_kb": 32
+        },
+        {
+         "from_kb": 64,
+         "median_ns": 3.117,
+         "points": 3,
+         "to_kb": 256
+        },
+        {
+         "from_kb": 512,
+         "median_ns": 5.388,
+         "points": 1,
+         "to_kb": 512
+        },
+        {
+         "from_kb": 1024,
+         "median_ns": 11.137,
+         "points": 3,
+         "to_kb": 4096
+        },
+        {
+         "from_kb": 8192,
+         "median_ns": 16.246,
+         "points": 1,
+         "to_kb": 8192
+        },
+        {
+         "from_kb": 16384,
+         "median_ns": 61.733,
+         "points": 1,
+         "to_kb": 16384
+        },
+        {
+         "from_kb": 32768,
+         "median_ns": 139.725,
+         "points": 5,
+         "to_kb": 524288
+        }
+       ],
+       "reported_caches": {
+        "L1d": 524288,
+        "L1i": 524288,
+        "L2": 8388608,
+        "L3": 16777216
+       }
+      },
+      "points": [
+       {
+        "ns": 1.058,
+        "x": 16
+       },
+       {
+        "ns": 1.098,
+        "x": 32
+       },
+       {
+        "ns": 3.117,
+        "x": 64
+       },
+       {
+        "ns": 3.106,
+        "x": 128
+       },
+       {
+        "ns": 3.188,
+        "x": 256
+       },
+       {
+        "ns": 5.388,
+        "x": 512
+       },
+       {
+        "ns": 10.123,
+        "x": 1024
+       },
+       {
+        "ns": 11.137,
+        "x": 2048
+       },
+       {
+        "ns": 11.717,
+        "x": 4096
+       },
+       {
+        "ns": 16.246,
+        "x": 8192
+       },
+       {
+        "ns": 61.733,
+        "x": 16384
+       },
+       {
+        "ns": 115.871,
+        "x": 32768
+       },
+       {
+        "ns": 131.298,
+        "x": 65536
+       },
+       {
+        "ns": 139.725,
+        "x": 131072
+       },
+       {
+        "ns": 155.061,
+        "x": 262144
+       },
+       {
+        "ns": 162.081,
+        "x": 524288
+       }
+      ],
+      "x": "working set KiB"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.latency",
+    "tool_version": "benchlab-native 1.0 (pointer-chase)",
+    "workload_v": 1
+   },
+   "mem.stream": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "copy_mbs",
+      "label": "Copy bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 77491.2
+     },
+     {
+      "hib": true,
+      "key": "scale_mbs",
+      "label": "Scale bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 75386.3
+     },
+     {
+      "hib": true,
+      "key": "add_mbs",
+      "label": "Add bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 58421.5
+     },
+     {
+      "hib": true,
+      "key": "triad_mbs",
+      "label": "Triad bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 60481.0
+     },
+     {
+      "hib": true,
+      "key": "read_mbs",
+      "label": "Read bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 59721.5
+     },
+     {
+      "hib": true,
+      "key": "write_mbs",
+      "label": "Write bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 34070.3
+     },
+     {
+      "hib": true,
+      "key": "working_set_mib",
+      "label": "Working set (3 arrays)",
+      "unit": "MiB",
+      "value": 192.0
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "best_of": 23,
+     "byte_counting": "STREAM convention (write-allocate traffic not counted)",
+     "duration_s": 8,
+     "llc_bytes_total": 16777216,
+     "reps": 24,
+     "threads": 31,
+     "working_set_mib": 192
+    },
+    "series": {},
+    "status": "done",
+    "test_id": "mem.stream",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   },
+   "mem.stream_scaling": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "peak_triad",
+      "label": "Peak triad bandwidth",
+      "unit": "MB/s",
+      "value": 110406.1
+     },
+     {
+      "hib": true,
+      "key": "peak_threads",
+      "label": "Threads at peak",
+      "unit": "threads",
+      "value": 16.0
+     },
+     {
+      "hib": false,
+      "key": "sat_threads",
+      "label": "Threads reaching 90% of peak",
+      "unit": "threads",
+      "value": 16.0
+     },
+     {
+      "hib": true,
+      "key": "single_triad",
+      "label": "Single-thread triad bandwidth",
+      "unit": "MB/s",
+      "value": 18078.8
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "duration_s": 8,
+     "ladder": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      31
+     ],
+     "reps": 12,
+     "working_set_mib": 192
+    },
+    "series": {
+     "scaling": {
+      "points": [
+       {
+        "copy_mbs": 17400.9,
+        "read_mbs": 11649.3,
+        "speedup": 1.0,
+        "triad_mbs": 18078.8,
+        "x": 1
+       },
+       {
+        "copy_mbs": 28326.2,
+        "read_mbs": 20534.4,
+        "speedup": 1.7421178396796249,
+        "triad_mbs": 31495.4,
+        "x": 2
+       },
+       {
+        "copy_mbs": 35790.2,
+        "read_mbs": 34157.7,
+        "speedup": 2.393875699714583,
+        "triad_mbs": 43278.4,
+        "x": 4
+       },
+       {
+        "copy_mbs": 48047.5,
+        "read_mbs": 68829.7,
+        "speedup": 3.0389129809500632,
+        "triad_mbs": 54939.9,
+        "x": 8
+       },
+       {
+        "copy_mbs": 218783.4,
+        "read_mbs": 83321.5,
+        "speedup": 6.1069374073500455,
+        "triad_mbs": 110406.1,
+        "x": 16
+       },
+       {
+        "copy_mbs": 66577.0,
+        "read_mbs": 53524.4,
+        "speedup": 3.1372380910237405,
+        "triad_mbs": 56717.5,
+        "x": 31
+       }
+      ],
+      "x": "threads"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.stream_scaling",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   }
+  }
+ },
+ "22": {
+  "config": {
+   "duration": 8,
+   "max_threads": 10,
+   "mem_mb": 512,
+   "scratch": "default",
+   "storage_mb": 256,
+   "stream_mb": 0,
+   "tests": [
+    "mem.seq",
+    "mem.rand",
+    "mem.scaling",
+    "mem.stream",
+    "mem.stream_scaling",
+    "mem.numa",
+    "mem.latency"
+   ]
+  },
+  "env": {
+   "facts": {
+    "caches": {
+     "L1d": 327680,
+     "L1i": 327680,
+     "L2": 10485760,
+     "L3": 14417920
+    }
+   },
+   "tool_versions": {
+    "membw": "benchlab-native 1.0 (STREAM-style kernels)"
+   }
+  },
+  "host_id": 1,
+  "id": 22,
+  "snapshot": {
+   "summary": {
+    "cpu": "Intel(R) Xeon(R) Silver 4114 CPU @ 2.20GHz",
+    "llc_bytes_total": 14417920,
+    "physical_cores": 10,
+    "ram_kib": 64291624,
+    "threads": 20,
+    "vcpu_topology": null,
+    "virt": "bare metal"
+   }
+  },
+  "tests_by_id": {
+   "mem.latency": {
+    "metrics": [
+     {
+      "hib": false,
+      "key": "l1_ns",
+      "label": "Latency, smallest set (L1-resident)",
+      "unit": "ns",
+      "value": 1.522
+     },
+     {
+      "hib": false,
+      "key": "mem_ns",
+      "label": "Latency, 512 MiB set (largest)",
+      "unit": "ns",
+      "value": 114.184
+     }
+    ],
+    "notes": [],
+    "params": {
+     "duration_s": 8,
+     "seconds_per_size": 0.8,
+     "sizes_kib": [
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096,
+      8192,
+      16384,
+      32768,
+      65536,
+      131072,
+      262144,
+      524288
+     ],
+     "stride": "random cache-line permutation"
+    },
+    "series": {
+     "latency": {
+      "analysis": {
+       "method": "boundary where latency rises >35% between successive working-set sizes (inferred)",
+       "plateaus": [
+        {
+         "from_kb": 16,
+         "median_ns": 1.522,
+         "points": 2,
+         "to_kb": 32
+        },
+        {
+         "from_kb": 64,
+         "median_ns": 5.158,
+         "points": 4,
+         "to_kb": 512
+        },
+        {
+         "from_kb": 1024,
+         "median_ns": 10.005,
+         "points": 1,
+         "to_kb": 1024
+        },
+        {
+         "from_kb": 2048,
+         "median_ns": 26.19,
+         "points": 3,
+         "to_kb": 8192
+        },
+        {
+         "from_kb": 16384,
+         "median_ns": 65.737,
+         "points": 1,
+         "to_kb": 16384
+        },
+        {
+         "from_kb": 32768,
+         "median_ns": 103.377,
+         "points": 5,
+         "to_kb": 524288
+        }
+       ],
+       "reported_caches": {
+        "L1d": 327680,
+        "L1i": 327680,
+        "L2": 10485760,
+        "L3": 14417920
+       }
+      },
+      "points": [
+       {
+        "ns": 1.522,
+        "x": 16
+       },
+       {
+        "ns": 1.464,
+        "x": 32
+       },
+       {
+        "ns": 5.102,
+        "x": 64
+       },
+       {
+        "ns": 5.158,
+        "x": 128
+       },
+       {
+        "ns": 5.12,
+        "x": 256
+       },
+       {
+        "ns": 6.735,
+        "x": 512
+       },
+       {
+        "ns": 10.005,
+        "x": 1024
+       },
+       {
+        "ns": 26.048,
+        "x": 2048
+       },
+       {
+        "ns": 26.19,
+        "x": 4096
+       },
+       {
+        "ns": 30.612,
+        "x": 8192
+       },
+       {
+        "ns": 65.737,
+        "x": 16384
+       },
+       {
+        "ns": 92.485,
+        "x": 32768
+       },
+       {
+        "ns": 101.167,
+        "x": 65536
+       },
+       {
+        "ns": 103.377,
+        "x": 131072
+       },
+       {
+        "ns": 108.281,
+        "x": 262144
+       },
+       {
+        "ns": 114.184,
+        "x": 524288
+       }
+      ],
+      "x": "working set KiB"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.latency",
+    "tool_version": "benchlab-native 1.0 (pointer-chase)",
+    "workload_v": 1
+   },
+   "mem.stream": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "copy_mbs",
+      "label": "Copy bandwidth (10 threads)",
+      "unit": "MB/s",
+      "value": 50004.1
+     },
+     {
+      "hib": true,
+      "key": "scale_mbs",
+      "label": "Scale bandwidth (10 threads)",
+      "unit": "MB/s",
+      "value": 50944.8
+     },
+     {
+      "hib": true,
+      "key": "add_mbs",
+      "label": "Add bandwidth (10 threads)",
+      "unit": "MB/s",
+      "value": 56655.6
+     },
+     {
+      "hib": true,
+      "key": "triad_mbs",
+      "label": "Triad bandwidth (10 threads)",
+      "unit": "MB/s",
+      "value": 57313.5
+     },
+     {
+      "hib": true,
+      "key": "read_mbs",
+      "label": "Read bandwidth (10 threads)",
+      "unit": "MB/s",
+      "value": 66660.3
+     },
+     {
+      "hib": true,
+      "key": "write_mbs",
+      "label": "Write bandwidth (10 threads)",
+      "unit": "MB/s",
+      "value": 42525.3
+     },
+     {
+      "hib": true,
+      "key": "working_set_mib",
+      "label": "Working set (3 arrays)",
+      "unit": "MiB",
+      "value": 192.0
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "best_of": 23,
+     "byte_counting": "STREAM convention (write-allocate traffic not counted)",
+     "duration_s": 8,
+     "llc_bytes_total": 14417920,
+     "reps": 24,
+     "threads": 10,
+     "working_set_mib": 192
+    },
+    "series": {},
+    "status": "done",
+    "test_id": "mem.stream",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   },
+   "mem.stream_scaling": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "peak_triad",
+      "label": "Peak triad bandwidth",
+      "unit": "MB/s",
+      "value": 56436.8
+     },
+     {
+      "hib": true,
+      "key": "peak_threads",
+      "label": "Threads at peak",
+      "unit": "threads",
+      "value": 8.0
+     },
+     {
+      "hib": false,
+      "key": "sat_threads",
+      "label": "Threads reaching 90% of peak",
+      "unit": "threads",
+      "value": 8.0
+     },
+     {
+      "hib": true,
+      "key": "single_triad",
+      "label": "Single-thread triad bandwidth",
+      "unit": "MB/s",
+      "value": 12980.6
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "duration_s": 8,
+     "ladder": [
+      1,
+      2,
+      4,
+      8,
+      10
+     ],
+     "reps": 12,
+     "working_set_mib": 192
+    },
+    "series": {
+     "scaling": {
+      "points": [
+       {
+        "copy_mbs": 12757.6,
+        "read_mbs": 10731.8,
+        "speedup": 1.0,
+        "triad_mbs": 12980.6,
+        "x": 1
+       },
+       {
+        "copy_mbs": 23592.7,
+        "read_mbs": 19848.1,
+        "speedup": 1.8346455479715882,
+        "triad_mbs": 23814.8,
+        "x": 2
+       },
+       {
+        "copy_mbs": 40450.3,
+        "read_mbs": 36188.5,
+        "speedup": 3.279555644577292,
+        "triad_mbs": 42570.6,
+        "x": 4
+       },
+       {
+        "copy_mbs": 51253.6,
+        "read_mbs": 61072.3,
+        "speedup": 4.347780534027703,
+        "triad_mbs": 56436.8,
+        "x": 8
+       },
+       {
+        "copy_mbs": 48857.6,
+        "read_mbs": 66004.3,
+        "speedup": 4.3340138360322324,
+        "triad_mbs": 56258.1,
+        "x": 10
+       }
+      ],
+      "x": "threads"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.stream_scaling",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   }
+  }
+ },
+ "25": {
+  "config": {
+   "duration": 8,
+   "max_threads": 31,
+   "mem_mb": 512,
+   "scratch": "default",
+   "storage_mb": 256,
+   "stream_mb": 0,
+   "tests": [
+    "mem.seq",
+    "mem.rand",
+    "mem.scaling",
+    "mem.stream",
+    "mem.stream_scaling",
+    "mem.numa",
+    "mem.latency"
+   ]
+  },
+  "env": {
+   "facts": {
+    "caches": {
+     "L1d": 524288,
+     "L1i": 524288,
+     "L2": 8388608,
+     "L3": 16777216
+    }
+   },
+   "tool_versions": {
+    "membw": "benchlab-native 1.0 (STREAM-style kernels)"
+   }
+  },
+  "host_id": 3,
+  "id": 25,
+  "snapshot": {
+   "summary": {
+    "cpu": "AMD EPYC 7F52 16-Core Processor",
+    "llc_bytes_total": 16777216,
+    "physical_cores": 16,
+    "ram_kib": 32785580,
+    "threads": 32,
+    "vcpu_topology": null,
+    "virt": "wsl"
+   }
+  },
+  "tests_by_id": {
+   "mem.latency": {
+    "metrics": [
+     {
+      "hib": false,
+      "key": "l1_ns",
+      "label": "Latency, smallest set (L1-resident)",
+      "unit": "ns",
+      "value": 1.066
+     },
+     {
+      "hib": false,
+      "key": "mem_ns",
+      "label": "Latency, 512 MiB set (largest)",
+      "unit": "ns",
+      "value": 186.955
+     }
+    ],
+    "notes": [],
+    "params": {
+     "duration_s": 8,
+     "seconds_per_size": 0.8,
+     "sizes_kib": [
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096,
+      8192,
+      16384,
+      32768,
+      65536,
+      131072,
+      262144,
+      524288
+     ],
+     "stride": "random cache-line permutation"
+    },
+    "series": {
+     "latency": {
+      "analysis": {
+       "method": "boundary where latency rises >35% between successive working-set sizes (inferred)",
+       "plateaus": [
+        {
+         "from_kb": 16,
+         "median_ns": 1.133,
+         "points": 2,
+         "to_kb": 32
+        },
+        {
+         "from_kb": 64,
+         "median_ns": 3.242,
+         "points": 3,
+         "to_kb": 256
+        },
+        {
+         "from_kb": 512,
+         "median_ns": 5.751,
+         "points": 1,
+         "to_kb": 512
+        },
+        {
+         "from_kb": 1024,
+         "median_ns": 11.94,
+         "points": 3,
+         "to_kb": 4096
+        },
+        {
+         "from_kb": 8192,
+         "median_ns": 18.589,
+         "points": 1,
+         "to_kb": 8192
+        },
+        {
+         "from_kb": 16384,
+         "median_ns": 111.526,
+         "points": 1,
+         "to_kb": 16384
+        },
+        {
+         "from_kb": 32768,
+         "median_ns": 182.897,
+         "points": 5,
+         "to_kb": 524288
+        }
+       ],
+       "reported_caches": {
+        "L1d": 524288,
+        "L1i": 524288,
+        "L2": 8388608,
+        "L3": 16777216
+       }
+      },
+      "points": [
+       {
+        "ns": 1.066,
+        "x": 16
+       },
+       {
+        "ns": 1.133,
+        "x": 32
+       },
+       {
+        "ns": 3.216,
+        "x": 64
+       },
+       {
+        "ns": 3.242,
+        "x": 128
+       },
+       {
+        "ns": 3.317,
+        "x": 256
+       },
+       {
+        "ns": 5.751,
+        "x": 512
+       },
+       {
+        "ns": 11.538,
+        "x": 1024
+       },
+       {
+        "ns": 11.94,
+        "x": 2048
+       },
+       {
+        "ns": 11.984,
+        "x": 4096
+       },
+       {
+        "ns": 18.589,
+        "x": 8192
+       },
+       {
+        "ns": 111.526,
+        "x": 16384
+       },
+       {
+        "ns": 182.899,
+        "x": 32768
+       },
+       {
+        "ns": 178.909,
+        "x": 65536
+       },
+       {
+        "ns": 181.194,
+        "x": 131072
+       },
+       {
+        "ns": 182.897,
+        "x": 262144
+       },
+       {
+        "ns": 186.955,
+        "x": 524288
+       }
+      ],
+      "x": "working set KiB"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.latency",
+    "tool_version": "benchlab-native 1.0 (pointer-chase)",
+    "workload_v": 1
+   },
+   "mem.stream": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "copy_mbs",
+      "label": "Copy bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 70405.9
+     },
+     {
+      "hib": true,
+      "key": "scale_mbs",
+      "label": "Scale bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 73052.5
+     },
+     {
+      "hib": true,
+      "key": "add_mbs",
+      "label": "Add bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 70028.0
+     },
+     {
+      "hib": true,
+      "key": "triad_mbs",
+      "label": "Triad bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 60097.0
+     },
+     {
+      "hib": true,
+      "key": "read_mbs",
+      "label": "Read bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 76680.7
+     },
+     {
+      "hib": true,
+      "key": "write_mbs",
+      "label": "Write bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 33084.3
+     },
+     {
+      "hib": true,
+      "key": "working_set_mib",
+      "label": "Working set (3 arrays)",
+      "unit": "MiB",
+      "value": 192.0
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "best_of": 23,
+     "byte_counting": "STREAM convention (write-allocate traffic not counted)",
+     "duration_s": 8,
+     "llc_bytes_total": 16777216,
+     "reps": 24,
+     "threads": 31,
+     "working_set_mib": 192
+    },
+    "series": {},
+    "status": "done",
+    "test_id": "mem.stream",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   },
+   "mem.stream_scaling": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "peak_triad",
+      "label": "Peak triad bandwidth",
+      "unit": "MB/s",
+      "value": 100382.8
+     },
+     {
+      "hib": true,
+      "key": "peak_threads",
+      "label": "Threads at peak",
+      "unit": "threads",
+      "value": 16.0
+     },
+     {
+      "hib": false,
+      "key": "sat_threads",
+      "label": "Threads reaching 90% of peak",
+      "unit": "threads",
+      "value": 16.0
+     },
+     {
+      "hib": true,
+      "key": "single_triad",
+      "label": "Single-thread triad bandwidth",
+      "unit": "MB/s",
+      "value": 19791.8
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "duration_s": 8,
+     "ladder": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      31
+     ],
+     "reps": 12,
+     "working_set_mib": 192
+    },
+    "series": {
+     "scaling": {
+      "points": [
+       {
+        "copy_mbs": 19831.4,
+        "read_mbs": 12682.8,
+        "speedup": 1.0,
+        "triad_mbs": 19791.8,
+        "x": 1
+       },
+       {
+        "copy_mbs": 33491.7,
+        "read_mbs": 23854.3,
+        "speedup": 1.7758617205105145,
+        "triad_mbs": 35147.5,
+        "x": 2
+       },
+       {
+        "copy_mbs": 49519.2,
+        "read_mbs": 41084.0,
+        "speedup": 2.4880708172071264,
+        "triad_mbs": 49243.4,
+        "x": 4
+       },
+       {
+        "copy_mbs": 66927.2,
+        "read_mbs": 75634.7,
+        "speedup": 3.791630877434089,
+        "triad_mbs": 75043.2,
+        "x": 8
+       },
+       {
+        "copy_mbs": 145261.1,
+        "read_mbs": 76945.9,
+        "speedup": 5.071938883780152,
+        "triad_mbs": 100382.8,
+        "x": 16
+       },
+       {
+        "copy_mbs": 70317.1,
+        "read_mbs": 71638.9,
+        "speedup": 3.1310239594175364,
+        "triad_mbs": 61968.6,
+        "x": 31
+       }
+      ],
+      "x": "threads"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.stream_scaling",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   }
+  }
+ },
+ "26": {
+  "config": {
+   "duration": 8,
+   "max_threads": 31,
+   "mem_mb": 512,
+   "scratch": "default",
+   "storage_mb": 256,
+   "stream_mb": 0,
+   "tests": [
+    "mem.seq",
+    "mem.rand",
+    "mem.scaling",
+    "mem.stream",
+    "mem.stream_scaling",
+    "mem.numa",
+    "mem.latency"
+   ]
+  },
+  "env": {
+   "facts": {
+    "caches": {
+     "L1d": 524288,
+     "L1i": 524288,
+     "L2": 8388608,
+     "L3": 16777216
+    }
+   },
+   "tool_versions": {
+    "membw": "benchlab-native 1.0 (STREAM-style kernels)"
+   }
+  },
+  "host_id": 3,
+  "id": 26,
+  "snapshot": {
+   "summary": {
+    "cpu": "AMD EPYC 7F52 16-Core Processor",
+    "llc_bytes_total": 16777216,
+    "physical_cores": 16,
+    "ram_kib": 32785576,
+    "threads": 32,
+    "vcpu_topology": null,
+    "virt": "wsl"
+   }
+  },
+  "tests_by_id": {
+   "mem.latency": {
+    "metrics": [
+     {
+      "hib": false,
+      "key": "l1_ns",
+      "label": "Latency, smallest set (L1-resident)",
+      "unit": "ns",
+      "value": 1.056
+     },
+     {
+      "hib": false,
+      "key": "mem_ns",
+      "label": "Latency, 512 MiB set (largest)",
+      "unit": "ns",
+      "value": 194.033
+     }
+    ],
+    "notes": [],
+    "params": {
+     "duration_s": 8,
+     "seconds_per_size": 0.8,
+     "sizes_kib": [
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096,
+      8192,
+      16384,
+      32768,
+      65536,
+      131072,
+      262144,
+      524288
+     ],
+     "stride": "random cache-line permutation"
+    },
+    "series": {
+     "latency": {
+      "analysis": {
+       "method": "boundary where latency rises >35% between successive working-set sizes (inferred)",
+       "plateaus": [
+        {
+         "from_kb": 16,
+         "median_ns": 1.056,
+         "points": 2,
+         "to_kb": 32
+        },
+        {
+         "from_kb": 64,
+         "median_ns": 2.965,
+         "points": 3,
+         "to_kb": 256
+        },
+        {
+         "from_kb": 512,
+         "median_ns": 4.91,
+         "points": 1,
+         "to_kb": 512
+        },
+        {
+         "from_kb": 1024,
+         "median_ns": 10.878,
+         "points": 3,
+         "to_kb": 4096
+        },
+        {
+         "from_kb": 8192,
+         "median_ns": 21.393,
+         "points": 1,
+         "to_kb": 8192
+        },
+        {
+         "from_kb": 16384,
+         "median_ns": 71.963,
+         "points": 1,
+         "to_kb": 16384
+        },
+        {
+         "from_kb": 32768,
+         "median_ns": 186.443,
+         "points": 5,
+         "to_kb": 524288
+        }
+       ],
+       "reported_caches": {
+        "L1d": 524288,
+        "L1i": 524288,
+        "L2": 8388608,
+        "L3": 16777216
+       }
+      },
+      "points": [
+       {
+        "ns": 1.056,
+        "x": 16
+       },
+       {
+        "ns": 1.054,
+        "x": 32
+       },
+       {
+        "ns": 2.554,
+        "x": 64
+       },
+       {
+        "ns": 2.965,
+        "x": 128
+       },
+       {
+        "ns": 3.132,
+        "x": 256
+       },
+       {
+        "ns": 4.91,
+        "x": 512
+       },
+       {
+        "ns": 9.345,
+        "x": 1024
+       },
+       {
+        "ns": 10.878,
+        "x": 2048
+       },
+       {
+        "ns": 11.58,
+        "x": 4096
+       },
+       {
+        "ns": 21.393,
+        "x": 8192
+       },
+       {
+        "ns": 71.963,
+        "x": 16384
+       },
+       {
+        "ns": 143.648,
+        "x": 32768
+       },
+       {
+        "ns": 186.443,
+        "x": 65536
+       },
+       {
+        "ns": 212.56,
+        "x": 131072
+       },
+       {
+        "ns": 185.022,
+        "x": 262144
+       },
+       {
+        "ns": 194.033,
+        "x": 524288
+       }
+      ],
+      "x": "working set KiB"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.latency",
+    "tool_version": "benchlab-native 1.0 (pointer-chase)",
+    "workload_v": 1
+   },
+   "mem.stream": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "copy_mbs",
+      "label": "Copy bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 78654.4
+     },
+     {
+      "hib": true,
+      "key": "scale_mbs",
+      "label": "Scale bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 66840.9
+     },
+     {
+      "hib": true,
+      "key": "add_mbs",
+      "label": "Add bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 62842.8
+     },
+     {
+      "hib": true,
+      "key": "triad_mbs",
+      "label": "Triad bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 53671.9
+     },
+     {
+      "hib": true,
+      "key": "read_mbs",
+      "label": "Read bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 63953.3
+     },
+     {
+      "hib": true,
+      "key": "write_mbs",
+      "label": "Write bandwidth (31 threads)",
+      "unit": "MB/s",
+      "value": 30976.5
+     },
+     {
+      "hib": true,
+      "key": "working_set_mib",
+      "label": "Working set (3 arrays)",
+      "unit": "MiB",
+      "value": 192.0
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "best_of": 23,
+     "byte_counting": "STREAM convention (write-allocate traffic not counted)",
+     "duration_s": 8,
+     "llc_bytes_total": 16777216,
+     "reps": 24,
+     "threads": 31,
+     "working_set_mib": 192
+    },
+    "series": {},
+    "status": "done",
+    "test_id": "mem.stream",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   },
+   "mem.stream_scaling": {
+    "metrics": [
+     {
+      "hib": true,
+      "key": "peak_triad",
+      "label": "Peak triad bandwidth",
+      "unit": "MB/s",
+      "value": 281096.8
+     },
+     {
+      "hib": true,
+      "key": "peak_threads",
+      "label": "Threads at peak",
+      "unit": "threads",
+      "value": 16.0
+     },
+     {
+      "hib": false,
+      "key": "sat_threads",
+      "label": "Threads reaching 90% of peak",
+      "unit": "threads",
+      "value": 16.0
+     },
+     {
+      "hib": true,
+      "key": "single_triad",
+      "label": "Single-thread triad bandwidth",
+      "unit": "MB/s",
+      "value": 21526.3
+     }
+    ],
+    "notes": [],
+    "params": {
+     "array_mib": 64,
+     "duration_s": 8,
+     "ladder": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      31
+     ],
+     "reps": 12,
+     "working_set_mib": 192
+    },
+    "series": {
+     "scaling": {
+      "points": [
+       {
+        "copy_mbs": 21520.2,
+        "read_mbs": 13715.4,
+        "speedup": 1.0,
+        "triad_mbs": 21526.3,
+        "x": 1
+       },
+       {
+        "copy_mbs": 37796.6,
+        "read_mbs": 25946.8,
+        "speedup": 1.8570725113001307,
+        "triad_mbs": 39975.9,
+        "x": 2
+       },
+       {
+        "copy_mbs": 43801.3,
+        "read_mbs": 43656.7,
+        "speedup": 2.4357832047309573,
+        "triad_mbs": 52433.4,
+        "x": 4
+       },
+       {
+        "copy_mbs": 70363.6,
+        "read_mbs": 83844.6,
+        "speedup": 3.739170224330238,
+        "triad_mbs": 80490.5,
+        "x": 8
+       },
+       {
+        "copy_mbs": 236427.4,
+        "read_mbs": 88951.7,
+        "speedup": 13.058296130779558,
+        "triad_mbs": 281096.8,
+        "x": 16
+       },
+       {
+        "copy_mbs": 81046.3,
+        "read_mbs": 72811.1,
+        "speedup": 2.5400138435309367,
+        "triad_mbs": 54677.1,
+        "x": 31
+       }
+      ],
+      "x": "threads"
+     }
+    },
+    "status": "done",
+    "test_id": "mem.stream_scaling",
+    "tool_version": "benchlab-native 1.0 (STREAM-style kernels)",
+    "workload_v": 1
+   }
+  }
+ }
+}

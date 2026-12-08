@@ -1,0 +1,103 @@
+# Rizo BenchLab server: application + Caddy TLS front end.
+#
+#   cp env.example .env       # set BENCHLAB_HOSTNAME (the name or IP agents and browsers will use)
+#   docker compose up -d
+#   docker compose exec benchlab benchlab create-admin --stdout
+#
+# TLS modes (BENCHLAB_TLS in .env):
+#   internal (default)  Caddy runs a private CA for this server only; its root certificate is exported to the
+#                       "trust" volume and embedded in every agent install command, so agents verify TLS from the
+#                       first request. Browsers show a warning until you trust that root (see INSTALLATION.md).
+#   /certs/<cert> /certs/<key>
+#                       certificate and key you supply in ./certs (e.g. from your own CA); put the issuing CA's
+#                       certificate in ./certs/ca.pem and set BENCHLAB_AGENT_CA_FILE=/certs/ca.pem.
+#   you@example.com     public ACME certificate (Let's Encrypt) for a public DNS name; needs ports 80/443 reachable.
+#
+# No container is privileged. The application runs as uid 10001 with a read-only root filesystem and no capabilities;
+# caddy and ca-export run as root inside their containers with all but the listed capabilities dropped.
+name: rizo-benchlab
+
+services:
+  benchlab:
+    image: ${BENCHLAB_IMAGE:-ghcr.io/rizo-labs/rizo-benchlab:2.5.0-beta}
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      BENCHLAB_PUBLIC_URL: ${BENCHLAB_PUBLIC_URL:-https://${BENCHLAB_HOSTNAME:?set BENCHLAB_HOSTNAME in .env}}
+      BENCHLAB_AGENT_CA_FILE: ${BENCHLAB_AGENT_CA_FILE:-/trust/ca.pem}
+      BENCHLAB_TRUSTED_PROXIES: ${BENCHLAB_PROXY_ADDRESS:-172.31.250.2}
+      BENCHLAB_ALLOW: ${BENCHLAB_ALLOW:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
+      BENCHLAB_COOKIE_SECURE: "1"
+      BENCHLAB_SESSION_HOURS: ${BENCHLAB_SESSION_HOURS:-12}
+      BENCHLAB_TOKEN_MINUTES: ${BENCHLAB_TOKEN_MINUTES:-30}
+    volumes:
+      - benchlab-data:/data
+      - trust:/trust:ro
+      - ./certs:/certs:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      benchlab:
+        ipv4_address: ${BENCHLAB_APP_ADDRESS:-172.31.250.3}
+
+  caddy:
+    image: ${BENCHLAB_CADDY_IMAGE:-caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0}
+    restart: unless-stopped
+    depends_on: [benchlab]
+    environment:
+      BENCHLAB_HOSTNAME: ${BENCHLAB_HOSTNAME:?set BENCHLAB_HOSTNAME in .env}
+      BENCHLAB_TLS: ${BENCHLAB_TLS:-internal}
+    ports:
+      - "${BENCHLAB_HTTPS_PORT:-443}:443"
+      - "${BENCHLAB_HTTP_PORT:-80}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      benchlab:
+        ipv4_address: ${BENCHLAB_PROXY_ADDRESS:-172.31.250.2}
+
+  # Copies only the public root certificate of Caddy's internal CA (never its key) to the shared "trust" volume, where
+  # the application embeds it in agent install commands. No network access.
+  ca-export:
+    image: ${BENCHLAB_CADDY_IMAGE:-caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0}
+    restart: unless-stopped
+    depends_on: [caddy]
+    network_mode: none
+    volumes:
+      - caddy-data:/data:ro
+      - trust:/trust
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        while :; do
+        f=/data/caddy/pki/authorities/local/root.crt;
+        if [ -s "$$f" ] && ! cmp -s "$$f" /trust/ca.pem; then
+        cp "$$f" /trust/.ca.pem.tmp && chmod 0644 /trust/.ca.pem.tmp && mv /trust/.ca.pem.tmp /trust/ca.pem &&
+        echo "exported internal CA root to the trust volume"; fi;
+        sleep 20; done
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  benchlab:
+    ipam:
+      config:
+        - subnet: ${BENCHLAB_SUBNET:-172.31.250.0/24}
+
+volumes:
+  benchlab-data:
+  caddy-data:
+  caddy-config:
+  trust:

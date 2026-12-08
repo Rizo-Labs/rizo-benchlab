@@ -1,0 +1,52 @@
+[Unit]
+Description=Rizo BenchLab agent (outbound HTTPS only; fixed benchmark catalogue)
+After=network-online.target rizobench-inventory.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rizobench
+Group=rizobench
+ExecStart=/opt/rizobench-agent/current/rizobench-agent run
+Restart=on-failure
+RestartSec=10
+# Exit 3 = credential revoked by the server: stay stopped until re-enrolled.
+RestartPreventExitStatus=3
+# Every benchmark child is in this unit's cgroup: stopping the service kills all of them.
+KillMode=control-group
+TimeoutStopSec=30
+Nice=0
+TasksMax=8192
+# Hard ceiling on memory (memory tests also check free memory before they start). Override with a drop-in if needed.
+MemoryMax=75%
+LimitNOFILE=65536
+# Sandbox
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @reboot @swap @module @raw-io @clock @cpu-emulation @debug @obsolete @setuid
+StateDirectory=rizobench-agent
+StateDirectoryMode=0750
+ReadOnlyPaths=/etc/rizobench-agent /var/lib/rizobench-agent-root
+# Scratch directories from policy.conf are added by the installer in rizobench-agent.service.d/10-scratch.conf
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Rizo BenchLab privileged inventory
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=6h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

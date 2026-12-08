@@ -1,0 +1,8 @@
+#!/bin/bash
+# Rizo BenchLab admin CLI with the service's environment and identity, e.g.
+#   sudo benchlab-admin create-admin | backup | migrate | reset-password --username admin | enroll-command --name HOST
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
+set -a; . /etc/rizobench/benchlab.env; set +a
+cd /opt/rizo-benchlab/current
+exec runuser -u benchlab -- /opt/rizo-benchlab/current/.venv/bin/python -m benchlab.cli "$@"

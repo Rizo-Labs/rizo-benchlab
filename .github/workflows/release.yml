@@ -1,0 +1,177 @@
+# Release: on a version tag, build every artefact, publish the container image to GHCR, generate SBOMs, checksums and
+# provenance attestations, and create a DRAFT GitHub release. A maintainer reviews the draft and publishes it by hand.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build (for example v2.5.0-beta)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos-bundle:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - run: scripts/build-agent-macos-bundle.sh "$RUNNER_TEMP/macos"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-bundle
+          path: ${{ runner.temp }}/macos/
+          retention-days: 7
+
+  build:
+    needs: macos-bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write          # create the draft release
+      packages: write          # push to GHCR
+      id-token: write          # provenance attestations
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - name: Resolve version
+        id: v
+        env:
+          REF: ${{ inputs.tag || github.ref_name }}
+        run: |
+          label=$(sed -nE 's|.*ghcr\.io/[^:]+:([0-9][0-9A-Za-z.-]*)\}.*|\1|p' deploy/docker/compose.yaml | head -1)
+          [ "v$label" = "$REF" ] || { echo "tag $REF does not match the release label $label in compose.yaml" >&2; exit 1; }
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr 'A-Z' 'a-z')
+          grep -q "ghcr.io/$owner/rizo-benchlab:" deploy/docker/compose.yaml ||
+            { echo "compose.yaml's default image is not under ghcr.io/$owner (run scripts/set-owner.sh)" >&2; exit 1; }
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/$owner/rizo-benchlab" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-bundle
+          path: dist-macos
+      # The released bundles are built in the same pinned Debian image as the container's bundle stage, so the
+      # statically linked glibc is Debian's in both and one source archive covers them (THIRD-PARTY-NOTICES.md).
+      - name: Release artefacts (pinned Debian build image)
+        run: |
+          debian=$(sed -nE 's/^ARG DEBIAN_IMAGE=(.+)$/\1/p' Dockerfile)
+          [ -n "$debian" ] || { echo "Dockerfile has no DEBIAN_IMAGE" >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/build-cache"
+          docker run --rm -v "$PWD:/w" -v "$RUNNER_TEMP/build-cache:/cache" -w /w -e RIZOBENCH_BUILD_CACHE=/cache \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$debian" bash -euc '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gcc libc6-dev \
+                gcc-mingw-w64-x86-64-posix gcc-aarch64-linux-gnu libc6-dev-arm64-cross python3 curl ca-certificates \
+                binutils git >/dev/null
+              git config --global --add safe.directory /w
+              scripts/package-release.sh dist dist-macos
+              chown -R "$HOST_UID:$HOST_GID" dist'
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.v.outputs.image }}
+          tags: |
+            type=raw,value=${{ steps.v.outputs.label }}
+          labels: |
+            org.opencontainers.image.title=Rizo BenchLab
+            org.opencontainers.image.description=Self-hosted distributed hardware benchmarking
+      - name: Build and push the image
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            SOURCE_COMMIT=${{ github.sha }}
+            MACOS_BUNDLE_DIR=dist-macos
+          provenance: mode=max
+          sbom: true
+      - name: SBOM (image)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.v.outputs.image }}@${{ steps.push.outputs.digest }}
+          format: spdx-json
+          output-file: dist/rizo-benchlab-image-${{ steps.v.outputs.label }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: SBOM (source and Python dependencies)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist/rizo-benchlab-source-${{ steps.v.outputs.label }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: glibc corresponding source (LGPL-2.1)
+        env:
+          IMAGE_REF: ${{ steps.v.outputs.image }}@${{ steps.push.outputs.digest }}
+          LABEL: ${{ steps.v.outputs.label }}
+        run: |
+          set -euo pipefail
+          w=$(mktemp -d)
+          # Glibc record of the released Linux bundle and of the one built into the image.
+          tar -xzf dist/rizo-benchlab-agent-bundles-$LABEL.tar.gz -C "$w"
+          rel=$(find "$w" -name 'rizobench-agent-*.tar.gz' ! -name '*macos*' | head -1)
+          mkdir "$w/rel" && tar -xzf "$rel" -C "$w/rel" ./licenses/SOURCES.txt
+          docker pull -q "$IMAGE_REF" >/dev/null
+          cid=$(docker create "$IMAGE_REF")
+          docker cp "$cid:/opt/benchlab/bundles" "$w/img"; docker rm "$cid" >/dev/null
+          img=$(find "$w/img" -maxdepth 1 -name 'rizobench-agent-*.tar.gz' ! -name '*macos*' | head -1)
+          mkdir "$w/imgx" && tar -xzf "$img" -C "$w/imgx" ./licenses/SOURCES.txt
+          diff "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt" || echo "::notice::image and release bundles used different packages; both sources are included"
+          python3 -I scripts/fetch-glibc-source.py "dist/rizo-benchlab-glibc-source-$LABEL.tar" \
+            "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt"
+      - name: Checksums
+        working-directory: dist
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          IMAGE: ${{ steps.v.outputs.image }}
+        run: |
+          sha256sum rizo-benchlab-* > SHA256SUMS
+          echo "${IMAGE}@${DIGEST}" > IMAGE-DIGEST.txt
+          cat SHA256SUMS IMAGE-DIGEST.txt
+      # Artifact attestations need a public repository on GitHub's Free and Team plans.
+      - name: Attest artefacts
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/rizo-benchlab-*
+      - name: Attest image
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.v.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Draft release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: v${{ steps.v.outputs.label }}
+          name: Rizo BenchLab ${{ steps.v.outputs.label }}
+          draft: true
+          prerelease: ${{ contains(steps.v.outputs.label, '-') }}
+          body_path: docs/release-notes/v${{ steps.v.outputs.label }}.md
+          files: |
+            dist/rizo-benchlab-*
+            dist/SHA256SUMS
+            dist/IMAGE-DIGEST.txt
