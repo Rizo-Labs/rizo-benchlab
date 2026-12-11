@@ -341,11 +341,23 @@ def telemetry_section(virt, power_file=None):
             "raw": {"has_power": bool(readable) or bool(sampler), "has_temp": bool(temps), "rapl_sampler": bool(sampler)}}
 
 
-def collect(priv_file=None, scratch_dirs=None, power_file=None):
-    """Full inventory. priv_file: JSON written by the root-only privileged inventory helper (DMI/DIMMs)."""
+def with_gpu(inv, bin_dir, gpu_enabled=False):
+    """Append the GPU section. It goes last: fingerprint() reads the earlier sections by position, and the GPU is
+    deliberately not part of the configuration fingerprint (the driver is recorded with every GPU result instead)."""
+    from . import gpu
+    info = gpu.detect(bin_dir, gpu_enabled)
+    inv["sections"].append(gpu.section(info, inv.get("virtualised") and not inv.get("container")))
+    inv["summary"].update(gpu.summary(info))
+    return inv
+
+
+def collect(priv_file=None, scratch_dirs=None, power_file=None, bin_dir=None, gpu_enabled=False):
+    """Full inventory. priv_file: JSON written by the root-only privileged inventory helper (DMI/DIMMs). bin_dir: the
+    agent's native helpers. gpu_enabled: the local policy allows the gpu category; only then is the GPU helper run to
+    list compute devices (display adapters are always identified, from the operating system's own tables)."""
     if sys.platform == "darwin":
         from . import darwin
-        return darwin.collect(scratch_dirs)
+        return with_gpu(darwin.collect(scratch_dirs), bin_dir, gpu_enabled)
     virt = detect_virt()
     container = detect_container()
     priv = None
@@ -367,8 +379,8 @@ def collect(priv_file=None, scratch_dirs=None, power_file=None):
                "ram_kib": secs[2]["raw"]["total_kib"], "numa_nodes": len(facts["numa"]) or None,
                "virt": virt or "bare metal", "container": container, "os": secs[0]["raw"]["os"], "kernel": secs[0]["raw"]["kernel"],
                "llc_bytes_total": facts["llc_bytes_total"]}
-    return {"collected_at": time.time(), "virtualised": bool(virt), "container": container, "sections": secs,
-            "summary": summary, "facts": facts, "fingerprint": fingerprint(secs, summary)}
+    return with_gpu({"collected_at": time.time(), "virtualised": bool(virt), "container": container, "sections": secs,
+                     "summary": summary, "facts": facts, "fingerprint": fingerprint(secs, summary)}, bin_dir, gpu_enabled)
 
 
 def fingerprint(secs, summary):

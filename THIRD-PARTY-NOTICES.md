@@ -41,7 +41,7 @@ The Linux agent uses the Python standard library only.
 
 | Bundle | Component | Licence | Notes |
 |---|---|---|---|
-| Linux (`rizobench-agent-*.tar.gz`) | GNU C Library, statically linked into `bin/memlat`, `bin/membw` and `bin/aarch64/*` | LGPL-2.1-or-later | `licenses/LGPL-2.1.txt` and `licenses/copyright.libc6-dev*` in the bundle; source: see "Static glibc" below. |
+| Linux (`rizobench-agent-*.tar.gz`) | GNU C Library, statically linked into `bin/memlat`, `bin/membw`, `bin/cpubench` and `bin/aarch64/*` | LGPL-2.1-or-later | `licenses/LGPL-2.1.txt` and `licenses/copyright.libc6-dev*` in the bundle; source: see "Static glibc" below. |
 | Linux | libgcc (static) | GPL-3.0 with the GCC Runtime Library Exception | The exception permits redistribution of the linked helpers. Text: `licenses/copyright.libgcc-*`. |
 | Windows (`rizobench-agent-win64-*.zip`) | CPython 3.15 embeddable distribution, pinned in `agent/windows/python-embed.json` | PSF-2.0, plus component licences | `python\LICENSE.txt` (from python.org) carries the PSF licence and the texts for bzip2, libffi, Zstandard, OpenSSL (Apache-2.0) and Tcl/Tk. `python\licenses\` adds CPython's notices for incorporated software (expat, libmpdec, mimalloc, zlib and others; `Doc/license.rst` of 3.15.2) and HACL* (MIT). SQLite is public domain; xz/liblzma (0BSD) and libtommath (Unlicense) require no notice. |
 | Windows | MinGW-w64 runtime and winpthreads, statically linked into `*.exe` | ZPL-2.1 / MIT / BSD, with some public-domain parts | Notices: `licenses\copyright.mingw-w64-x86-64-dev` and, for libgcc, `licenses\copyright.gcc-mingw-w64-x86-64-posix` in the bundle. |
@@ -62,6 +62,16 @@ The complete corresponding source of that C library is attached to every GitHub 
 each glibc version used and of `cross-toolchain-base`, with a README listing their SHA-256 sums. To satisfy LGPL-2.1
 §6, the complete source of the helpers and their exact build commands are in this repository
 (`benchcore/native/` and `scripts/build-agent-bundle.sh`), so you can relink them against a modified C library.
+
+### The GPU helper and OpenCL
+
+`bin/gpubench` is the one Linux helper that is linked dynamically, against the host's own C library, because a
+statically linked program cannot load a GPU vendor's OpenCL driver. It contains no part of the GNU C Library beyond
+the start-up files, which glibc licenses for unrestricted linking.
+
+BenchLab ships no OpenCL implementation, loader or header. `gpubench` declares the handful of OpenCL functions and
+constants it uses itself and opens the OpenCL runtime that is already installed on the machine (the vendor's driver,
+Mesa, or the macOS framework) at run time. Those runtimes are not redistributed and are never installed by BenchLab.
 
 ## Tools installed on agent hosts (not redistributed)
 

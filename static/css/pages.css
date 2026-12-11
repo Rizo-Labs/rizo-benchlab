@@ -106,7 +106,7 @@
 .rv-dur { font-size: var(--fs-2xl); font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; transition: opacity var(--dur-2); }
 .cat-bar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; }
 .cat-bar > span { min-width: 3px; transition: flex-grow var(--dur-3) var(--ease-out); }
-.cb-cpu { background: var(--s1); } .cb-memory { background: var(--s2); } .cb-storage { background: var(--s3); }
+.cb-cpu { background: var(--s1); } .cb-memory { background: var(--s2); } .cb-storage { background: var(--s3); } .cb-gpu { background: var(--s4, #c98500); }
 .cat-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-xs); color: var(--ink-2); }
 .cat-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 0.4rem; vertical-align: 0; }
 .impact { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
@@ -608,3 +608,13 @@ details.dp-cat { scroll-margin-top: calc(var(--topbar-h) + 3rem); }
 
 /* Detail panel lands below the sticky top bar when scrolled into view on narrow layouts. */
 #detail { scroll-margin-top: 72px; }
+
+/* GPU page */
+.gpu-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-5); padding: var(--sp-4) var(--sp-5); }
+.gpu-grid .form-grid { align-content: start; }
+.gpu-stage { padding: 0 var(--sp-5); max-width: 720px; }
+.gpu-stage:empty { display: none; }
+.gpu-steps { padding: var(--sp-3) var(--sp-5) var(--sp-4); display: grid; gap: var(--sp-2); }
+.gpu .table td .xsmall { margin-top: 2px; }
+@media (max-width: 900px) { .gpu-grid { grid-template-columns: minmax(0, 1fr); } }
+.tag.ok { color: var(--ok-ink); border-color: rgb(25 158 112 / 0.4); }

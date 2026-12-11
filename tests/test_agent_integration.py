@@ -51,9 +51,10 @@ def pki(tmp_path_factory):
 @pytest.fixture(scope="module")
 def native_bin(tmp_path_factory):
     d = tmp_path_factory.mktemp("bin")
-    for n in ("memlat", "membw"):
-        subprocess.run(["gcc", "-O2", "-march=x86-64-v2", "-pthread", "-o", str(d / n), str(ROOT / "benchcore" / "native" / f"{n}.c"), "-lm"],
-                       check=True)
+    for n in ("memlat", "membw", "cpubench"):   # as the Linux bundle ships them
+        subprocess.run(["gcc", "-O2", "-march=x86-64-v2", "-ffp-contract=off", "-pthread", "-o", str(d / n),
+                        str(ROOT / "benchcore" / "native" / f"{n}.c"), "-lm"], check=True)
+    subprocess.run(["gcc", "-O2", "-o", str(d / "gpubench"), str(ROOT / "benchcore" / "native" / "gpubench.c"), "-lm", "-ldl"], check=True)
     return d
 
 
@@ -199,6 +200,34 @@ def test_end_to_end_real_benchmarks(live):
     h = live.admin.get(f"/api/hosts/{hid}").json()
     from rizobench_agent import AGENT_VERSION
     assert h["agent_version"] == AGENT_VERSION and h["summary"]["threads"] == os.cpu_count()
+
+
+def test_gpu_tests_through_the_real_agent_run_or_are_skipped_with_the_reason(live):
+    """The agent reports its GPU inventory, and a GPU job on a machine with no usable GPU ends as skipped tests with the
+    helper's reason, never as a failure or an invented number. (On a machine with a GPU and OpenCL it runs for real.)"""
+    pol = live.etc / "policy.conf"
+    pol.write_text(pol.read_text().replace("allowed_categories = cpu,memory,storage", "allowed_categories = cpu,memory,storage,gpu"))
+    hid = live.enroll_agent()
+    live.start_agent()
+    wait_for(lambda: live.admin.get(f"/api/hosts/{hid}").json()["state"] == "idle", 30)
+    h = live.admin.get(f"/api/hosts/{hid}").json()
+    sec = [s for s in h["inventory"]["sections"] if s["title"] == "GPU"]
+    assert len(sec) == 1 and "gpu" in h["limits"]["categories"] and "gpu_compute" in h["summary"]
+    devices = sec[0]["raw"]["compute"]["devices"]
+    if not h["summary"]["gpu_compute"]:
+        assert h["limits"]["unavailable"]["gpu.compute"].startswith("no GPU compute device on this host")
+        r = live.admin.post("/api/runs", json={"profile": "gpu-compute", "host_ids": [hid]})
+        assert r.status_code == 422 and "no GPU compute device" in r.text
+    if not devices:
+        return
+    # any listed device (here usually a software one) can be chosen by index, and the result says what it was
+    r = live.admin.post("/api/runs", json={"profile": "gpu-compute", "host_ids": [hid],
+                                           "overrides": {"duration": 1, "gpu_device": devices[0]["index"], "tests": ["gpu.compute"]}})
+    if r.status_code == 200:
+        run = _terminal(live, r.json()["id"], 120)
+        t = run["tests"][0]
+        assert t["status"] in ("done", "skipped"), t
+        assert t["status"] == "skipped" or t["params"]["device"] == devices[0]["name"]
 
 
 def test_cancel_kills_benchmark_processes(live):

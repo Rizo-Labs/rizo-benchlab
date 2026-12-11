@@ -19,7 +19,7 @@ name: rizo-benchlab
 
 services:
   benchlab:
-    image: ${BENCHLAB_IMAGE:-ghcr.io/rizo-labs/rizo-benchlab:2.5.0-beta}
+    image: ${BENCHLAB_IMAGE:-ghcr.io/rizo-labs/rizo-benchlab:2.7.0-beta}
     build:
       context: ../..
       dockerfile: Dockerfile

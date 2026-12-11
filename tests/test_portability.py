@@ -109,6 +109,19 @@ def test_seed_bundles_publishes_image_bundles_and_keeps_operator_ones(tmp_path):
     assert "unchanged" in _seed(src, dst).stdout                       # idempotent
 
 
+def test_seed_bundles_repairs_existing_file_with_same_name(tmp_path):
+    src, dst = tmp_path / "img", tmp_path / "vol"
+    image_bundle = _bundle_dir(src, "2.5.0")
+    existing = _bundle_dir(dst, "2.5.0")
+    existing.write_bytes(b"old rebuild contents")
+    # A manifest already matching the image must not conceal corrupt or older bytes.
+    r = _seed(src, dst)
+    assert r.returncode == 0, r.stderr
+    manifest = json.loads((dst / "manifest.json").read_text())
+    assert existing.read_bytes() == image_bundle.read_bytes()
+    assert hashlib.sha256(existing.read_bytes()).hexdigest() == manifest["sha256"]
+
+
 def test_seed_bundles_refuses_a_bundle_that_fails_its_checksum(tmp_path):
     src, dst = tmp_path / "img", tmp_path / "vol"
     f = _bundle_dir(src, "2.5.0")

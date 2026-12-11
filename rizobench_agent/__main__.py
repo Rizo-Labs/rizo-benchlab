@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from benchcore import inventory
+from benchcore import benchmarks, inventory
 
 from . import AGENT_VERSION, PROTOCOL, state
 from .client import ApiError, Client, Unreachable
@@ -105,13 +105,14 @@ def cmd_enroll(a):
         print("macOS enrollment requires a private CA file", file=sys.stderr)
         return 2
     pol = Policy.load(P["policy"])
-    inv = inventory.collect(priv_file=P["priv_inventory"], scratch_dirs=pol.scratch, power_file=P["power"])
+    inv = inventory.collect(priv_file=P["priv_inventory"], scratch_dirs=pol.scratch, power_file=P["power"], bin_dir=P["bin"],
+                            gpu_enabled="gpu" in pol.d["allowed_categories"])
     c = Client(a.server, ca_file=a.ca)
     try:
         r = c.request("POST", "/api/agent/v1/enroll", {
             "token": token, "agent_version": AGENT_VERSION, "protocol": PROTOCOL, "machine_hash": machine_hash(),
             "hostname": platform.node(), "platform": PLATFORM, "classification": pol.d["classification"], "inventory": inv,
-            "policy": pol.public()}, signed=False)
+            "policy": dict(pol.public(), tests=benchmarks.advertised_tests(P["bin"]))}, signed=False)
     except ApiError as e:
         print(f"enrollment refused: {e.detail}", file=sys.stderr)
         return 4
@@ -139,6 +140,7 @@ class Agent:
     def load_policy(self):
         facts = inventory.host_facts()
         self.policy = Policy.load(self.P["policy"], logical=facts["logical_cpus"], mem_total_kib=facts["mem_total_kib"])
+        self.tests = benchmarks.advertised_tests(self.P["bin"])   # reported with every poll; the server dispatches only these
         for d in self.policy.scratch.values():
             Path(d).mkdir(parents=True, exist_ok=True)
 
@@ -153,7 +155,7 @@ class Agent:
         return {"status": status, "agent_version": AGENT_VERSION, "protocol": PROTOCOL, "loadavg": load.get("loadavg"),
                 "cpu_busy_pct": load.get("cpu_busy_pct"), "platform": PLATFORM,
                 "mem_available_kib": facts["mem_available_kib"], "machine_hash": machine_hash(),
-                "policy": self.policy.public(), "running": self.runner.run_id if self.runner else None,
+                "policy": dict(self.policy.public(), tests=self.tests), "running": self.runner.run_id if self.runner else None,
                 "pending_results": len(state.pending_results(self.P))}
 
     def handle_auth_error(self, e):
@@ -200,7 +202,8 @@ class Agent:
                     raise
 
     def send_inventory(self):
-        inv = inventory.collect(priv_file=self.P["priv_inventory"], scratch_dirs=self.policy.scratch, power_file=self.P["power"])
+        inv = inventory.collect(priv_file=self.P["priv_inventory"], scratch_dirs=self.policy.scratch, power_file=self.P["power"], bin_dir=self.P["bin"],
+                                gpu_enabled="gpu" in self.policy.d["allowed_categories"])
         self.c.request("POST", "/api/agent/v1/inventory", {"inventory": inv}, timeout=60)
         self.inventory_due = time.time() + 6 * 3600
 

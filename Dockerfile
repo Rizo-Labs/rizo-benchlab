@@ -35,7 +35,7 @@ FROM ${PYTHON_IMAGE} AS runtime
 ARG MACOS_BUNDLE_DIR=deploy/docker/no-macos-bundle
 LABEL org.opencontainers.image.title="Rizo BenchLab" \
       org.opencontainers.image.description="Self-hosted distributed hardware benchmarking and procurement analysis (server)" \
-      org.opencontainers.image.version="2.5.0"
+      org.opencontainers.image.version="2.7.0"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     BENCHLAB_DATA=/data BENCHLAB_HOST=0.0.0.0 BENCHLAB_PORT=8472 \
     BENCHLAB_IMAGE_BUNDLES=/opt/benchlab/bundles

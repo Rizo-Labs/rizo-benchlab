@@ -25,8 +25,8 @@ grows by roughly 50–200 KB per run.
 ## Docker Compose
 
 ```bash
-git clone https://github.com/rizo-labs/rizo-benchlab.git     # or: tar -xzf rizo-benchlab-compose-2.5.0-beta.tar.gz
-cd rizo-benchlab/deploy/docker                           #     cd rizo-benchlab-compose-2.5.0-beta
+git clone https://github.com/rizo-labs/rizo-benchlab.git     # or: tar -xzf rizo-benchlab-compose-2.7.0-beta.tar.gz
+cd rizo-benchlab/deploy/docker                           #     cd rizo-benchlab-compose-2.7.0-beta
 cp env.example .env
 $EDITOR .env                                             # BENCHLAB_HOSTNAME at minimum
 docker compose up -d
@@ -57,10 +57,10 @@ docker compose build          # uses ../../Dockerfile; builds the agent bundles 
 **Hosts without registry access.** On a machine that can pull, save both images, then load them on the server:
 
 ```bash
-docker pull ghcr.io/rizo-labs/rizo-benchlab:2.5.0-beta
+docker pull ghcr.io/rizo-labs/rizo-benchlab:2.7.0-beta
 docker pull caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 docker tag caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 caddy:2.11.9-alpine
-docker save -o benchlab-images.tar ghcr.io/rizo-labs/rizo-benchlab:2.5.0-beta caddy:2.11.9-alpine
+docker save -o benchlab-images.tar ghcr.io/rizo-labs/rizo-benchlab:2.7.0-beta caddy:2.11.9-alpine
 # on the server:
 docker load -i benchlab-images.tar
 echo BENCHLAB_CADDY_IMAGE=caddy:2.11.9-alpine >> .env
@@ -81,13 +81,13 @@ what agents are told to use, so it must be exactly the URL that reaches Caddy.
 
 ## Native Linux server
 
-From an extracted release source tree (`rizo-benchlab-2.5.0-beta.tar.gz`) on the server:
+From an extracted release source tree (`rizo-benchlab-2.7.0-beta.tar.gz`) on the server:
 
 ```bash
 sudo deploy/linux/install-server.sh \
   --public-url https://benchlab.example.internal \
   --ca-file /path/to/ca.pem \
-  --bundles /path/to/rizo-benchlab-agent-bundles-2.5.0-beta
+  --bundles /path/to/rizo-benchlab-agent-bundles-2.7.0-beta
 sudo benchlab-admin create-admin
 ```
 
@@ -258,8 +258,16 @@ At start, the container takes a pre-migration backup automatically if the schema
 new agent bundles. To roll back, set the previous image tag. If the newer release changed the schema, also restore the
 backup taken before the upgrade.
 
-**Native:** extract the new release and re-run `install-server.sh` from it (no options needed after the first install).
-It backs up the database to `backups/pre-upgrade-<version>-<timestamp>.db`, switches `/opt/rizo-benchlab/current` to the
+**Native upgrade.** Extract the new source and agent archives side by side after checking their hashes.
+Run the installer with the new bundles so Settings can offer the new agents. Omitting `--bundles` keeps
+the previous downloads. The existing server configuration is preserved.
+
+```bash
+cd rizo-benchlab-2.7.0-beta
+sudo deploy/linux/install-server.sh --bundles "$PWD/../rizo-benchlab-agent-bundles-2.7.0-beta"
+```
+
+The installer backs up the database to `backups/pre-upgrade-<version>-<timestamp>.db`, switches `/opt/rizo-benchlab/current` to the
 new release and restarts. To roll back:
 
 ```bash

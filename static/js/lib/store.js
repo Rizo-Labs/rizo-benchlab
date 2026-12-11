@@ -8,6 +8,10 @@ export async function getCatalogue(force = false) { if (!catalogue || force) cat
 
 const subs = new Set();
 let state = null, timer = null, inflight = null, running = false;
+// The server's UI fingerprint seen first by this page load. A deploy changes it; this page still runs the old scripts.
+let bootUI = null, stale = false;
+/** True once the server serves a different UI from the one this page loaded (a deploy happened since). */
+export const uiStale = () => stale;
 
 async function tick() {
   if (inflight) return inflight;
@@ -16,6 +20,10 @@ async function tick() {
     try {
       const prev = state;
       state = await api("/activity");
+      if (state.ui) {
+        if (bootUI === null) bootUI = state.ui;
+        else if (state.ui !== bootUI && !stale) { stale = true; dispatchEvent(new CustomEvent("benchlab:ui-updated", {detail: state.ui})); }
+      }
       for (const fn of subs) { try { fn(state, prev); } catch (e) { console.error(e); } }
     } catch (e) {
       if (e.status === 401) { running = false; return; }

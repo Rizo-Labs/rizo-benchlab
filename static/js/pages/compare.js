@@ -3,7 +3,7 @@
 import {html, join, setHTML, on, $, debounce, download, csv} from "../lib/dom.js";
 import {getCatalogue} from "../lib/store.js";
 import {metricValue, signedPct, when, ago, plural, num, date} from "../lib/format.js";
-import {CATS, COMPLETE, fmtParam, configDiffs, toolDiffs, ColorSlots, delta, compat} from "../lib/metrics.js";
+import {ALL_CATS as CATS, COMPLETE, fmtParam, configDiffs, toolDiffs, ColorSlots, delta, compat} from "../lib/metrics.js";
 import {icon} from "../ui/icons.js";
 import {status, pageHead, empty, skeleton, deltaTag, basis, seg, bindSeg} from "../ui/components.js";
 import {openDialog} from "../ui/dialog.js";
@@ -14,6 +14,7 @@ const MAX = 8;
 const TEST_PARAMS = {"cpu.int_single": [], "mem.latency": ["mem_mb"]};
 const paramsFor = test => TEST_PARAMS[test] ?? (test.startsWith("sto.") ? ["storage_mb"] : ["max_threads"]);
 const HEADLINE_KEYS = ["cpu.int_single::eps", "cpu.int_multi::eps", "cpu.scaling::scale_eff", "cpu.crypto::aes-256-gcm_1", "cpu.float::multi_ops",
+  "cpu.native::int_single", "cpu.native::int_multi", "cpu.native::fp_single", "cpu.native::fp_multi", "cpu.native_scaling::scale_eff", "cpu.native_scaling::smt_gain",
   "mem.latency::mem_ns", "mem.latency::l1_ns", "mem.scaling::peak_bw", "sto.rand::read_iops", "sto.rand::write_iops", "sto.seq::read_mib", "sto.seq::write_mib", "sto.latency::read_p99", "sto.mixed::total_iops"];
 const sourceBasis = r => (r.source || "local") === "local" ? basis("measured", "measured locally") : basis("submitted", `submitted · ${r.source}`);
 
@@ -23,7 +24,7 @@ export default {
     setHTML(root, skeleton());
     const [all, cat] = await Promise.all([ctx.api("/runs?limit=500"), getCatalogue()]);
     const done = all.filter(r => COMPLETE.includes(r.status)).sort((a, b) => b.id - a.id);
-    const toolOf = Object.fromEntries(cat.tests.map(t => [t.id, t.tool]));
+    const toolOf = Object.fromEntries([...cat.tests, ...(cat.browser_tests || [])].map(t => [t.id, t.tool]));
     const slots = new ColorSlots();
     const st = {ids: [], base: null, data: null, ov: null, view: "headline", hideSame: false, q: "", charts: {},
       combine: localStorage.getItem("benchlab.compare.combine") !== "0", detailOpen: false};
@@ -304,20 +305,22 @@ export default {
 
     const paintOverlays = () => {
       const box = $("#overlays", root), runs = st.data.runs, S = st.data.series;
-      const sc = runs.map(r => ({r, p: S[String(r.id)]?.["cpu.scaling"]?.scaling?.points})).filter(x => x.p);
+      // sysbench and native scaling are different workloads: never drawn on one chart. Prefer sysbench when present.
+      let sc = runs.map(r => ({r, p: S[String(r.id)]?.["cpu.scaling"]?.scaling?.points})).filter(x => x.p), scU = "events/s", scT = "CPU scaling (sysbench)";
+      if (!sc.length) { sc = runs.map(r => ({r, p: S[String(r.id)]?.["cpu.native_scaling"]?.scaling?.points?.map(q => ({...q, eps: q.ops}))})).filter(x => x.p); scU = "ops/s"; scT = "CPU scaling (native integer)"; }
       const lat = runs.map(r => ({r, p: S[String(r.id)]?.["mem.latency"]?.latency?.points})).filter(x => x.p);
       if (!sc.length && !lat.length) { setHTML(box, ""); return; }
       setHTML(box, html`
-        ${sc.length ? chartCard({id: "ov-sc", title: "CPU scaling", meta: `Throughput vs threads · ${plural(sc.length, "run")} with the scaling test`, legendHtml: legend(sc.map((x, i) => ({label: `#${x.r.id}`, color: slots.get(x.r.id), line: true, index: i}))),
+        ${sc.length ? chartCard({id: "ov-sc", title: scT, meta: `Throughput vs threads · ${plural(sc.length, "run")} with the scaling test`, legendHtml: legend(sc.map((x, i) => ({label: `#${x.r.id}`, color: slots.get(x.r.id), line: true, index: i}))),
           actions: html`<a class="btn ghost sm" href="#/cpu/${sc.map(x => x.r.id).join(",")}">${icon("scaling")}Open</a>`}) : ""}
         ${lat.length ? chartCard({id: "ov-lat", title: "Memory latency", meta: "ns per dependent load vs working set (log scales)", legendHtml: legend(lat.map((x, i) => ({label: `#${x.r.id}`, color: slots.get(x.r.id), line: true, index: i}))),
           actions: html`<a class="btn ghost sm" href="#/memory/${lat.map(x => x.r.id).join(",")}">${icon("memory")}Open</a>`}) : ""}`);
       if (sc.length) {
         const ch = makeChart($("#ov-sc", root), {type: "line", aria: "CPU scaling overlay", data: {datasets: sc.map(x => ({label: `#${x.r.id}`, borderColor: slots.get(x.r.id), backgroundColor: slots.get(x.r.id), data: x.p.map(q => ({x: q.x, y: q.eps}))}))},
-          options: {parsing: true, scales: {x: {type: "linear", title: {display: true, text: "threads"}, ticks: {stepSize: 1, precision: 0}}, y: {beginAtZero: true, title: {display: true, text: "events/s"}, ticks: {callback: axisNum}}},
-            plugins: {bl: {title: items => `${items[0].parsed.x} threads`, value: dp => metricValue(dp.parsed.y, "events/s"), label: dp => `${dp.dataset.label} events/s`}}}}, ctx);
+          options: {parsing: true, scales: {x: {type: "linear", title: {display: true, text: "threads"}, ticks: {stepSize: 1, precision: 0}}, y: {beginAtZero: true, title: {display: true, text: scU}, ticks: {callback: axisNum}}},
+            plugins: {bl: {title: items => `${items[0].parsed.x} threads`, value: dp => metricValue(dp.parsed.y, scU), label: dp => `${dp.dataset.label} ${scU}`}}}}, ctx);
         bindLegend(box.querySelector('[data-chart-card="ov-sc"]'), ch);
-        bindChartCard(box, "ov-sc", () => ch, {xLabel: "Threads", unit: "events/s"});
+        bindChartCard(box, "ov-sc", () => ch, {xLabel: "Threads", unit: scU});
       }
       if (lat.length) {
         const xs = lat.flatMap(x => x.p.map(q => q.x)), ys = lat.flatMap(x => x.p.map(q => q.ns));

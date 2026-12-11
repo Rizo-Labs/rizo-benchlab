@@ -33,8 +33,39 @@ of comparability. A server never sends these keys to an older agent: at defaults
 refused with "needs agent 2.4.0". The scratch target is chosen per run from the host's policy `[scratch]` names; the
 composer shows each host's path, filesystem and free space.
 
+### Native CPU kernels (cpubench 1, agent ≥ 2.7.0)
+One C source (`benchcore/native/cpubench.c`) built for Linux (gcc, static), Windows (MinGW-w64) and macOS (clang), all with
+`-ffp-contract=off` so the FP kernel is a separate multiply and add everywhere. The integer kernel is the macOS
+`mac.cpu.native` loop verbatim. Every worker is released by a barrier, runs for D seconds on its own monotonic clock and
+reports work ÷ the time it actually ran; the multi-worker figure is the sum (aggregation v2; the defect fixed in macbench
+v2 cannot recur). The FP chains are latency-bound by design, so vectorisation does not change the result: the figure
+tracks sustained clock and FP latency, not peak vector throughput.
+
+*Placement* (Linux and Windows): one logical CPU of every physical core before any SMT sibling, and cores alternate
+between NUMA nodes, so on a two-socket host N workers are split evenly between the packages (on a 2 × 12-core machine: 1 → socket 0, 2 → one
+per socket, 24 → every core once, 48 → every logical CPU). Each result records the CPU, node and SMT sharing of every
+worker; a count above the permitted CPUs is flagged as oversubscribed. macOS cannot bind threads, so runs there are
+scheduler-managed. Windows: processor group 0 only (≤ 64 logical CPUs).
+
+*Comparability*: the same test id on every platform. Placement is a recorded parameter, so a pinned (Linux/Windows) and
+a scheduler-managed (macOS) run are not compared; helper version and workload version must match. Platform, compiler,
+execution environment (bare metal, WSL2, root partition) and SMT sharing are shown as context. `cpu.native` never
+compares with the sysbench tests: different tool, different workload.
+
+*Dispatch*: an agent from 2.7.0 reports the tests it can run (its platform's catalogue, less any whose native helper is
+missing). The server sends a test only to an agent that reported it; an agent that reports nothing (2.5.0 and earlier)
+is offered only tests every such agent has. Profiles span platforms: the Run page lists, per host,
+each test that host will skip and why, and the run records those tests as *skipped* with the reason. The CLI does the
+same for profiles; an explicit `--tests` list or API call without `skip_unavailable` is refused as before.
+
+### GPU (agent ≥ 2.7.0)
+Native compute (`gpu.compute`, `gpu.memory`, `gpu.sustained`, the `gpubench` helper through OpenCL) and browser
+rendering (`web.*`, measured by the GPU page in the browser of the device being judged) are separate families with
+separate metric keys. Nothing combines them into a score. Method, device selection, software-rendering detection,
+how to enable the tests on a host, and what has been physically validated: [docs/GPU-BENCHMARKS.md](docs/GPU-BENCHMARKS.md).
+
 ### Thread ladder
-Scaling tests (`cpu.scaling`, `mem.scaling`, `mem.stream_scaling`) step 1, 2, 4, … up to the run's threads and also
+Scaling tests (`cpu.scaling`, `cpu.native_scaling`, `mem.scaling`, `mem.stream_scaling`) step 1, 2, 4, … up to the run's threads and also
 include the host's topology marks: the physical-core count (SMT on/off boundary) and, on multi-node hosts, the CPUs of one
 NUMA node. A 36-thread run on an 18-core Gold 6254 measures 1, 2, 4, 8, 16, 18, 32, 36.
 

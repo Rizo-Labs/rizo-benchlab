@@ -1,6 +1,9 @@
 # BenchLab on Windows
 
-BenchLab 2.3 adds a native Windows x86-64 agent. Phase 1 measures memory only: `mem.stream`, `mem.stream_scaling` and `mem.latency`. Every other catalogue test is reported as skipped on Windows, never emulated under the same test id. The agent speaks the same signed protocol as Linux and macOS and uses the same scheduler, leases and results schema. Design and rationale: [WINDOWS-AGENT-DESIGN.md](WINDOWS-AGENT-DESIGN.md).
+The Windows x64 agent runs native CPU tests (`cpu.native`, `cpu.native_scaling`) and memory tests (`mem.stream`,
+`mem.stream_scaling`, `mem.latency`). [OpenCL tests](GPU-BENCHMARKS.md) are an opt-in preview and have not been
+exercised on Windows. Unsupported tests are skipped. Windows uses the same signed protocol, scheduler, leases
+and results schema as Linux and macOS. See the [original design](WINDOWS-AGENT-DESIGN.md) for the memory-only phase.
 
 Requirements:
 - Windows 10 21H2 or later, Windows 11, or Server 2019 or later;

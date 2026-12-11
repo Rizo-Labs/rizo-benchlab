@@ -4,7 +4,7 @@ import {html, join, setHTML, on, $, debounce} from "../lib/dom.js";
 import {api} from "../lib/api.js";
 import {getCatalogue} from "../lib/store.js";
 import {approxDuration, plural, fullWhen, num} from "../lib/format.js";
-import {CATS, PARAM_LABEL, fmtParam} from "../lib/metrics.js";
+import {RUN_CATS as CATS, CAT_PREFIX, PARAM_LABEL, fmtParam} from "../lib/metrics.js";
 import {icon} from "../ui/icons.js";
 import {pageHead, skeleton, tabs, bindTabs, kv, empty} from "../ui/components.js";
 import {openDialog, confirmDialog} from "../ui/dialog.js";
@@ -42,7 +42,7 @@ export default {
           <button class="btn primary sm" data-new>${icon("plus")}New profile</button></div>
         <div class="table-wrap"><table class="table"><thead><tr><th>Profile</th><th class="num">Tests</th>${join(Object.keys(PARAM_LABEL), k => html`<th class="num col-hide-sm">${PARAM_LABEL[k]}</th>`)}<th class="num">Estimate</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${join(list, p => html`<tr><td><b>${p.name}</b> ${p.builtin ? html`<span class="tag">built-in</span>` : html`<span class="tag accent">custom</span>`}<div class="sub">${p.description || ""}</div>
-            <div class="cat-pills">${join(Object.keys(CATS), c => { const n = p.config.tests.filter(t => t.startsWith(c === "memory" ? "mem." : c === "storage" ? "sto." : "cpu.")).length; return n ? html`<span class="pill">${icon(CATS[c].icon)}${n}</span>` : ""; })}</div></td>
+            <div class="cat-pills">${join(Object.keys(CATS), c => { const n = p.config.tests.filter(t => CAT_PREFIX[c].some(x => t.startsWith(x))).length; return n ? html`<span class="pill">${icon(CATS[c].icon)}${n}</span>` : ""; })}</div></td>
           <td class="num mono">${p.config.tests.length}</td>${join(Object.keys(PARAM_LABEL), k => html`<td class="num mono col-hide-sm">${fmtParam(k, p.config[k])}</td>`)}<td class="num mono">${approxDuration(p.estimated_seconds)}</td>
           <td class="actions"><a class="btn ghost sm" href="#/runner/profile:${encodeURIComponent(p.name)}">${icon("play")}Run</a>
             <button class="btn ghost icon sm" data-dup="${p.name}" aria-label="Duplicate ${p.name}" data-tip="Duplicate">${icon("copy")}</button>

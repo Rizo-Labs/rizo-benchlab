@@ -43,6 +43,8 @@ def host_state(h, now=None):
         return "removed"
     if h.get("kind") == "legacy":
         return "legacy"
+    if h.get("kind") == "browser":
+        return "browser"            # a device known only through its browser: holds results, never receives a job
     if h.get("revoked"):
         return "revoked"
     if not h.get("enrolled"):
@@ -107,6 +109,18 @@ def host_limits(h):
             limited_by.append({"source": "server-side host setting", "max_workers": sp["max_workers"],
                                "how": "Hosts → edit → worker cap"})
     allow_sat = bool(pol.get("allow_saturation")) and sp.get("allow_saturation", True) is not False
+    runnable, unavailable = benchmarks.host_tests(platform, pol.get("tests"))
+    for t in runnable:
+        if benchmarks.TESTS[t]["category"] not in cats:
+            unavailable[t] = ("storage tests are disabled on this host" if benchmarks.TESTS[t]["category"] == "storage"
+                              else f"{benchmarks.TESTS[t]['category']} tests are disabled by the agent's local policy")
+    # Native GPU tests need a hardware GPU the agent's OpenCL runtime can reach. The agent reports what it found with its
+    # inventory (2.7.0+); the test would otherwise be queued only to be skipped on the host.
+    summ = inv.get("summary") or {}
+    if "gpu_compute" in summ and not summ["gpu_compute"]:
+        for t in runnable:
+            if benchmarks.TESTS[t]["category"] == "gpu":
+                unavailable.setdefault(t, "no GPU compute device on this host: " + (summ.get("gpu_compute_reason") or "none found"))
     return {"logical_cpus": logical, "max_workers": mw, "allow_saturation": allow_sat,
             "saturation_blocked_by": [] if allow_sat else (["agent local policy (allow_saturation)"] if not pol.get("allow_saturation") else [])
             + (["server-side host setting"] if sp.get("allow_saturation") is False else []),
@@ -115,7 +129,7 @@ def host_limits(h):
             "scratch_targets": scratch_targets(h),
             "production": bool(pol.get("production")), "classification": h.get("classification"),
             "policy_class": pol.get("classification"), "policy_generation": pol.get("policy_generation") or 1,
-            "tests": benchmarks.platform_test_ids(platform), "topology": topo, "limited_by": limited_by,
+            "tests": runnable, "unavailable": unavailable, "platform": platform, "topology": topo, "limited_by": limited_by,
             "storage_blocked_by": storage_blocked, "presets": thread_presets(topo, mw),
             "storage_params": not _ver(h.get("agent_version")) < benchmarks.STORAGE_PARAMS_AGENT}
 
@@ -193,10 +207,15 @@ def resolve_threads(cfg, h, preset, lim=None):
     return dict(cfg, max_threads=p["threads"])
 
 
-def validate_for_host(cfg, h, confirm_saturation=False, preset=None, confirm_production=False):
-    """Return the normalised config for host h or raise ValueError with an operator-readable reason."""
+def validate_for_host(cfg, h, confirm_saturation=False, preset=None, confirm_production=False, skip_unavailable=False):
+    """Return the normalised config for host h or raise ValueError with an operator-readable reason.
+
+    skip_unavailable: tests this host cannot run (wrong platform, an agent that does not offer them, or a category its
+    policy disables) are removed and recorded in the config's `skipped` map ({test: reason}) instead of refusing the job.
+    Used for profiles, whose test lists span platforms; an explicit test selection is refused as before."""
+    cfg = {k: v for k, v in cfg.items() if k != "skipped"}   # a recorded run config, re-submitted by "Run again"
     st = host_state(h)
-    if st in ("removed", "revoked", "pending", "legacy", "disabled"):
+    if st in ("removed", "revoked", "pending", "legacy", "disabled", "browser"):
         raise ValueError(f"{h.get('display_name') or h['name']}: host is {st} and cannot run benchmarks")
     lim = host_limits(h)
     if not lim["max_workers"]:
@@ -211,11 +230,24 @@ def validate_for_host(cfg, h, confirm_saturation=False, preset=None, confirm_pro
         out = benchmarks.validate_config(c, ncpu_limit=lim["max_workers"])
     except ValueError as e:
         raise ValueError(f"{h['name']}: {e}")
-    inv = db.jl(h.get("inventory"), {}) or {}
-    platform = (inv.get("summary") or {}).get("platform") or "linux"
-    unsupported = set(out["tests"]) - set(benchmarks.platform_test_ids(platform))
-    if unsupported:
-        raise ValueError(f"{h['name']}: tests unavailable on {platform}: {', '.join(sorted(unsupported))}")
+    skipped = {t: lim["unavailable"][t] for t in out["tests"] if t in lim["unavailable"]}
+    if skipped and skip_unavailable:
+        out["tests"] = [t for t in out["tests"] if t not in skipped]
+        if not out["tests"]:
+            raise ValueError(f"{h.get('display_name') or h['name']}: none of the selected tests can run on this host ("
+                             + "; ".join(f"{t}: {why}" for t, why in skipped.items()) + ")")
+    elif skipped:
+        # category refusals keep their own message below; platform and agent capability are reported here
+        plat = sorted(t for t, why in skipped.items() if why.startswith("not available on"))
+        if plat:
+            raise ValueError(f"{h['name']}: tests unavailable on {lim['platform']}: {', '.join(plat)}")
+        nogpu = sorted(t for t, why in skipped.items() if why.startswith("no GPU compute device"))
+        if nogpu and benchmarks.TESTS[nogpu[0]]["category"] in lim["categories"]:
+            raise ValueError(f"{h.get('display_name') or h['name']}: {', '.join(nogpu)}: {skipped[nogpu[0]]}")
+        agent = sorted(t for t in skipped if benchmarks.TESTS[t]["category"] in lim["categories"])
+        if agent:
+            raise ValueError(f"{h.get('display_name') or h['name']}: {', '.join(agent)}: {skipped[agent[0]]} "
+                             f"(this host runs agent {h.get('agent_version') or 'unknown'}); upgrade the agent")
     if legacy_agent(h):
         name = h.get("display_name") or h["name"]
         if out["repeats"] != 1:
@@ -234,6 +266,14 @@ def validate_for_host(cfg, h, confirm_saturation=False, preset=None, confirm_pro
     if "storage_mb" in known and out["storage_mb"] > known["storage_mb"][1]:
         raise ValueError(f"{name}: a storage file above {known['storage_mb'][1]} MB needs agent {need} or later")
     cats = {benchmarks.TESTS[t]["category"] for t in out["tests"]}
+    if out.get("gpu_device", -1) != -1:
+        if "gpu" not in cats:
+            raise ValueError(f"{name}: a GPU device is selected but the run has no GPU test")
+        seen = next((s["raw"]["compute"]["devices"] for s in (db.jl(h.get("inventory"), {}) or {}).get("sections", [])
+                     if s.get("title") == "GPU"), [])
+        if out["gpu_device"] not in [d.get("index") for d in seen]:
+            raise ValueError(f"{name}: GPU device {out['gpu_device']} is not in this host's compute device list "
+                             f"({', '.join(str(d.get('index')) + ': ' + str(d.get('name')) for d in seen) or 'empty'})")
     bad = cats - set(lim["categories"])
     if bad:
         raise ValueError(f"{h['name']}: {', '.join(sorted(bad))} tests are disabled on this host")
@@ -253,6 +293,8 @@ def validate_for_host(cfg, h, confirm_saturation=False, preset=None, confirm_pro
     est = benchmarks.estimate_seconds(out)
     if lim["max_job_seconds"] and est > lim["max_job_seconds"]:
         raise ValueError(f"{h['name']}: estimated {est}s exceeds the host limit of {lim['max_job_seconds']}s")
+    if skipped and skip_unavailable:
+        out["skipped"] = skipped      # stored with the run; agent_config never sends it to the agent
     return out
 
 
@@ -263,7 +305,7 @@ def job_timeout(cfg):
 
 # ------------------------------------------------------------------ enqueue
 def create_campaign(host_ids, profile, cfg, *, label="", mode="sequential", max_parallel=1, confirm_saturation=False,
-                    actor="system", name="", thread_preset=None, confirm_production=False):
+                    actor="system", name="", thread_preset=None, confirm_production=False, skip_unavailable=False):
     """Validate the job for every target first; create nothing unless all targets accept it."""
     if mode not in ("sequential", "parallel"):
         raise ValueError("mode must be sequential or parallel")
@@ -277,7 +319,7 @@ def create_campaign(host_ids, profile, cfg, *, label="", mode="sequential", max_
             errors.append(f"host #{hid} does not exist")
             continue
         try:
-            normalised[hid] = validate_for_host(cfg, h, confirm_saturation, thread_preset, confirm_production)
+            normalised[hid] = validate_for_host(cfg, h, confirm_saturation, thread_preset, confirm_production, skip_unavailable)
             hosts.append(h)
         except ValueError as e:
             errors.append(str(e))
@@ -301,6 +343,10 @@ def create_campaign(host_ids, profile, cfg, *, label="", mode="sequential", max_
             for i, t in enumerate(n["tests"]):
                 c.execute("INSERT INTO run_tests(run_id,test_id,seq,status,workload_v) VALUES(?,?,?,'queued',?)",
                           (rid, t, i, benchmarks.TESTS[t]["v"]))
+            for i, (t, why) in enumerate((n.get("skipped") or {}).items(), start=len(n["tests"])):
+                # disclosed, never silently dropped: the profile asked for it and this host cannot run it
+                c.execute("INSERT INTO run_tests(run_id,test_id,seq,status,workload_v,error) VALUES(?,?,?,'skipped',?,?)",
+                          (rid, t, i, benchmarks.TESTS[t]["v"], f"skipped for this host: {why}"))
             rids.append(rid)
     bump()
     return cid, rids

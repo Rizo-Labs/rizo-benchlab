@@ -36,7 +36,7 @@ export function download(filename, text, type = "text/csv") {
 }
 export function csv(rows) {
   // Neutralise spreadsheet formula injection in free-text cells (labels, notes); numbers pass through untouched.
-  const cell = v => { let s = v == null ? "" : String(v); if (typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, "\"\"")}"` : s; };
+  const cell = v => { let s = v == null ? "" : String(v); if (typeof v === "string" && /^[=+\-@\t\r\n]/.test(s)) s = `'${s}`; return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, "\"\"")}"` : s; };
 
   return rows.map(r => r.map(cell).join(",")).join("\n") + "\n";
 }

@@ -14,6 +14,7 @@ export const NAV = [
   {id: "results", label: "Results", icon: "list", href: "#/results"},
   {id: "compare", label: "Compare", icon: "compare", href: "#/compare"},
   {id: "analysis", label: "Analysis", icon: "chart", href: "#/cpu", match: ["cpu", "memory", "storage"]},
+  {id: "gpu", label: "GPU", icon: "bolt", href: "#/gpu"},
   {id: "purchase", label: "Procurement", icon: "pound", href: "#/purchase"},
 ];
 const SECONDARY = [

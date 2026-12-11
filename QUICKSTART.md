@@ -25,7 +25,7 @@ cd rizo-benchlab/deploy/docker
 cp env.example .env
 ```
 
-Or, from the release download: `tar -xzf rizo-benchlab-compose-2.5.0-beta.tar.gz && cd rizo-benchlab-compose-2.5.0-beta`
+Or, from the release download: `tar -xzf rizo-benchlab-compose-2.7.0-beta.tar.gz && cd rizo-benchlab-compose-2.7.0-beta`
 (check it first with `sha256sum --ignore-missing -c SHA256SUMS`). The kit holds the same files plus this documentation.
 
 Edit `.env` and set `BENCHLAB_HOSTNAME` (for example `benchlab.example.internal`). Leave `BENCHLAB_TLS=internal`: Caddy
@@ -70,7 +70,7 @@ repositories and checks the agent bundle's SHA-256. It then creates the unprivil
 local safety policy `/etc/rizobench-agent/policy.conf`, enrols, and waits for the first heartbeat:
 
 ```
-install.sh: agent 2.5.0 is running and connected to https://benchlab.example.internal
+install.sh: agent 2.7.0 is running and connected to https://benchlab.example.internal
 install.sh: done. No benchmark has been run; start one from the BenchLab Run page.
 ```
 

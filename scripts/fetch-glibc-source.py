@@ -94,7 +94,7 @@ def main():
         raise SystemExit(__doc__)
     out, records = sys.argv[1], sys.argv[2:]
     readme = ["Corresponding source for the GNU C Library (LGPL-2.1-or-later) statically linked into the Rizo BenchLab",
-              "Linux agent helpers (bin/memlat, bin/membw, bin/aarch64/*), as Debian source packages. Unpack one with",
+              "Linux agent helpers (bin/memlat, bin/membw, bin/cpubench, bin/aarch64/*), as Debian source packages. Unpack one with",
               "`dpkg-source -x <package>_<version>.dsc`. Each bundle's licenses/SOURCES.txt names the packages it was built",
               "with; the build commands are scripts/build-agent-bundle.sh in the BenchLab source release.", "",
               "Included (file, SHA-256, origin):"]

@@ -415,7 +415,7 @@ def _hv_cached():
     return _hv["v"]
 
 
-def collect(priv_file=None, scratch_dirs=None, power_file=None):
+def collect(priv_file=None, scratch_dirs=None, power_file=None, bin_dir=None, gpu_enabled=False):
     """Full inventory in the same structure as inventory.collect on Linux. No privileged helper is needed: SMBIOS is
     readable by the service account through GetSystemFirmwareTable."""
     ps = ps_inventory()
@@ -512,8 +512,9 @@ def collect(priv_file=None, scratch_dirs=None, power_file=None):
                "sockets": t["packages"] or None, "ram_kib": mem.get("total_kib"), "numa_nodes": len(t["numa"]) or None,
                "virt": virt or "bare metal", "container": None, "os": osi["pretty"], "kernel": osi["kernel"],
                "llc_bytes_total": facts_["llc_bytes_total"], "platform": "windows"}
-    return {"collected_at": time.time(), "virtualised": bool(virt) and virt != "root partition", "container": None,
-            "sections": secs, "summary": summary, "facts": facts_, "fingerprint": fingerprint(secs, summary)}
+    from .inventory import with_gpu
+    return with_gpu({"collected_at": time.time(), "virtualised": bool(virt) and virt != "root partition", "container": None,
+                     "sections": secs, "summary": summary, "facts": facts_, "fingerprint": fingerprint(secs, summary)}, bin_dir, gpu_enabled)
 
 
 # ------------------------------------------------------------------ volumes (scratch guard)

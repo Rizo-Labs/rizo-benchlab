@@ -31,7 +31,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.slow,
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "tests" / "artifacts"
 PW = "e2e-test-passphrase-123"
-ROUTES = ["dashboard", "hosts", "runner", "results", "compare", "cpu", "memory", "storage", "purchase", "hardware", "settings"]
+ROUTES = ["gpu", "dashboard", "hosts", "runner", "results", "compare", "cpu", "memory", "storage", "purchase", "hardware", "settings"]
 VIEWPORTS = {"4k": (3840, 2160), "1440p": (2560, 1440), "1080p": (1920, 1080), "tablet": (768, 1024), "mobile": (390, 844)}
 CONSOLE = []          # (kind, text, url) for every console error / page error
 OUTAGE = []           # (first, last) CONSOLE index ranges recorded while the server was deliberately down
@@ -268,7 +268,7 @@ def test_03_host_detail_and_inventory_are_real(page, stack):
 
 
 def test_04_run_real_benchmarks_on_the_agent(page, stack):
-    rid = queue_run(page, stack.url, "quick", "e2e-first", ["cpu.int_single", "cpu.int_multi", "mem.latency", "sto.seq"], duration=2, storage_mb=128, mem_mb=64)
+    rid = queue_run(page, stack.url, "quick", "e2e-first", ["cpu.int_single", "cpu.int_multi", "cpu.native", "mem.latency", "sto.seq"], duration=2, storage_mb=128, mem_mb=64)
     assert wait_status(page, rid, {"done", "partial", "failed"}) == "done", api(page, f"/api/runs/{rid}")
     expect(page.locator("#live-slot .live-panel.complete.s-done")).to_be_visible(timeout=15000)
     page.goto(f"{stack.url}/#/results/{rid}")
@@ -277,6 +277,14 @@ def test_04_run_real_benchmarks_on_the_agent(page, stack):
     r = api(page, f"/api/runs/{rid}")
     assert r["has_snapshot"] and r["env"].get("agent_version")
     assert all(t["status"] == "done" for t in r["tests"])
+    nat = next(t for t in r["tests"] if t["test_id"] == "cpu.native")          # the real agent ran the native kernels
+    assert {m["key"] for m in nat["metrics"]} >= {"int_single", "int_multi", "fp_single", "fp_multi"}
+    assert nat["params"]["placement"].startswith("pinned") and r["env"]["tool_versions"]["cpubench"].startswith("benchlab-native cpubench")
+    workers = nat["series"]["workers"]["points"]                                # per-worker rates, CPU and node (2.6.1)
+    blk = page.locator("#detail details.test-block").filter(has=page.locator("summary", has_text="cpu.native"))
+    blk.locator("summary").first.click()
+    blk.locator("details.workers summary").click()
+    expect(blk.locator("details.workers tbody tr")).to_have_count(len(workers))
     assert list(stack.scratch.iterdir()) == [], "storage scratch files must be removed"
     page.screenshot(path=str(ART / "04-results.png"), full_page=True)
 
@@ -306,6 +314,27 @@ def test_04b_worker_count_follows_hosts_chosen_after_the_page_opens(page, stack)
         assert single > 1, "the single-host default should use more than one worker on a multi-CPU host"
 
 
+def test_04b_run_page_discloses_tests_a_host_will_skip(page, stack):
+    """A profile with tests the host cannot run lists them, with the reason, instead of dropping them silently."""
+    page.goto(stack.url + "/#/runner")
+    page.reload()
+    page.locator("[data-p='macos-bounded']").click()
+    note = page.locator("#tests .skip-notice")
+    expect(note).to_be_visible()
+    expect(note).to_contain_text("e2e-guest")
+    expect(note).to_contain_text("Native cryptography")
+    expect(note).to_contain_text("not available on linux")
+    expect(page.locator("#tests-count")).to_contain_text("not runnable here")
+    crypto = page.locator("#tests input[value='mac.crypto.native']")      # visible and untickable, not hidden in the config
+    expect(crypto).to_be_checked()
+    crypto.click()                      # unticking removes the row, so check the outcome, not the box
+    expect(page.locator("#tests input[value='mac.crypto.native']")).to_have_count(0)
+    expect(note).not_to_contain_text("Native cryptography")
+    page.locator("[data-drop-nowhere]").click()
+    expect(page.locator("#tests .skip-notice")).to_have_count(0)
+    expect(page.locator("#review .rv-hosts")).to_contain_text("test")
+
+
 def test_05_second_run_compare_and_export(page, stack):
     rid = queue_run(page, stack.url, "quick", "e2e-second", ["cpu.int_single", "cpu.int_multi", "mem.latency", "sto.seq"], duration=2, storage_mb=128, mem_mb=64)
     wait_status(page, rid, {"done"})
@@ -320,6 +349,65 @@ def test_05_second_run_compare_and_export(page, stack):
     rows = page.evaluate("async u => (await fetch(u)).text()", f"/api/export?ids={ids[0]},{ids[1]}&format=csv").splitlines()
     assert len(rows) > 3 and "run_id" in rows[0]
     page.screenshot(path=str(ART / "05-compare.png"), full_page=True)
+
+
+def test_05b_native_cpu_scaling_renders(page, stack):
+    """A real cpu.native_scaling run renders on the result detail and the CPU page's native view (console checked in 13)."""
+    rid = queue_run(page, stack.url, "cpu-only", "e2e-native-scaling", ["cpu.native_scaling"], duration=1)
+    assert wait_status(page, rid, {"done", "partial", "failed"}) == "done", api(page, f"/api/runs/{rid}")
+    pts = next(t for t in api(page, f"/api/runs/{rid}")["tests"] if t["test_id"] == "cpu.native_scaling")["series"]["scaling"]["points"]
+    assert pts[0]["x"] == 1 and all(p["ops"] > 0 for p in pts)
+    page.goto(f"{stack.url}/#/results/{rid}")
+    expect(page.locator("#detail")).to_contain_text("Peak integer ops/s")
+    page.goto(f"{stack.url}/#/cpu/native")
+    expect(page.locator("#main")).to_contain_text("native xorshift64 integer kernel")
+    expect(page.locator("#main")).to_contain_text("ops/s")
+    page.screenshot(path=str(ART / "05b-cpu-native.png"), full_page=True)
+
+
+def test_05c_gpu_page_measures_this_browser_and_flags_software_rendering(page, stack):
+    """The GPU page runs the browser tests for real in this (headless, software-rendered) Chromium, stores them as a
+    run on a browser-only device, and says plainly that the result is software rendering, not a GPU."""
+    hid = api(page, "/api/hosts")[0]["id"]
+    page.goto(f"{stack.url}/#/hardware/{hid}")
+    expect(page.locator(".hw-sec h3", has_text="GPU")).to_be_visible()          # the real agent's GPU inventory section
+    page.goto(f"{stack.url}/#/gpu")
+    expect(page.locator("#gpu-env dl")).to_be_visible()
+    env = page.evaluate("import('/static/js/lib/webbench.js').then(m => m.detect())")
+    assert env["webgl"]["available"], env
+    software = env["software_rendering"]
+    if software:
+        expect(page.locator("#gpu-env .callout.warn")).to_contain_text("drawing in software")
+    expect(page.get_by_text("never combined into one score")).to_be_visible()
+    page.fill("#gpu-form input[name=device]", "kiosk panel (e2e)")
+    page.select_option("#gpu-form select[name=duration]", "3")
+    page.click("#gpu-form button[type=submit]")
+    expect(page.locator("#gpu-result table")).to_be_visible(timeout=300000)
+    expect(page.locator("#gpu-result")).to_contain_text("Saved as run #")
+    runs = [r for r in api(page, "/api/runs?limit=50") if r["source"] == "browser"]
+    assert len(runs) == 1 and runs[0]["host"] == "kiosk panel (e2e)" and runs[0]["status"] in ("done", "partial"), runs
+    r = api(page, f"/api/runs/{runs[0]['id']}")
+    by = {t["test_id"]: t for t in r["tests"]}
+    assert set(by) == {"web.render.pacing", "web.render.throughput", "web.canvas2d", "web.transfer", "web.gpu.compute", "web.gpu.memory"}
+    for tid in ("web.render.pacing", "web.render.throughput", "web.canvas2d", "web.transfer"):
+        assert by[tid]["status"] == "done" and all(m["value"] >= 0 for m in by[tid]["metrics"]), by[tid]
+    assert all(t["status"] in ("done", "skipped") for t in r["tests"]), [(t["test_id"], t["status"], t["error"]) for t in r["tests"]]
+    fill = next(m["value"] for m in by["web.render.throughput"]["metrics"] if m["key"] == "fill_mpx_s")
+    assert fill > 1, "a genuine measurement, Mpixel/s"
+    assert r["env"]["browser"]["software_rendering"] == software
+    if software:
+        assert by["web.render.throughput"]["notes"][0].startswith("Software rendering")
+        expect(page.locator("#gpu-devices")).to_contain_text("software rendering")
+    expect(page.locator("#gpu-devices")).to_contain_text("kiosk panel (e2e)")
+    page.screenshot(path=str(ART / "05c-gpu.png"), full_page=True)
+    page.goto(f"{stack.url}/#/results/{r['id']}")
+    expect(page.locator("#detail")).to_contain_text("Browser rendering")
+    expect(page.locator("#detail")).to_contain_text("Frame interval, 95th percentile")
+    browser_host = next(h for h in api(page, "/api/hosts") if h["kind"] == "browser")
+    assert browser_host["state"] == "browser"
+    q = page.request.post(f"{stack.url}/api/runs", data={"profile": "quick", "host_ids": [browser_host["id"]]},
+                          headers={"X-Requested-With": "benchlab"})          # not from the page: a refusal is not a console error
+    assert q.status == 422 and "cannot run benchmarks" in q.text(), "a browser-only device is never sent a job"
 
 
 def test_06_dram_bandwidth_and_memory_page(page, stack):
@@ -467,6 +555,29 @@ def test_12_revoke_from_ui_stops_agent(page, stack):
     stack.agent.wait(90)
     assert stack.agent.returncode == 3, "a revoked agent exits with code 3 (not restarted by systemd)"
     assert len(api(page, "/api/runs?limit=50")) >= 5, "history is kept"
+
+
+def test_12b_page_left_open_across_a_deploy_reloads(page, stack):
+    """A tab opened before a deploy keeps the old scripts (single-page app). When the server's UI fingerprint changes the
+    page says so, and the next navigation reloads it, so nobody keeps composing runs with a stale Run page."""
+    page.goto(stack.url + "/#/results")
+    expect(page.locator("#main h1")).to_be_visible()
+    page.evaluate("window.__beforeDeploy = true")
+
+    def deployed(route):
+        resp = route.fetch()
+        body = resp.json()
+        body["ui"] = "redeployed"
+        route.fulfill(response=resp, json=body)
+    page.route("**/api/activity", deployed)
+    try:
+        expect(page.locator(".toast", has_text="BenchLab has been updated")).to_be_visible(timeout=20000)
+        page.evaluate("location.hash = '#/runner'")
+        page.wait_for_function("window.__beforeDeploy === undefined", timeout=15000)   # a real reload, not a re-render
+        expect(page.locator("#main h1")).to_be_visible()
+        assert page.evaluate("location.hash") == "#/runner"
+    finally:
+        page.unroute("**/api/activity")
 
 
 def test_13_no_console_errors(page, stack):

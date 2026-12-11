@@ -4,15 +4,21 @@ import {num, pct, signedPct, metricValue, plural, duration} from "./format.js";
 
 export const SERIES = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"];
 export const CATS = {cpu: {label: "CPU", icon: "cpu"}, memory: {label: "Memory", icon: "memory"}, storage: {label: "Storage", icon: "disk"}};
+// CATS are the categories every agent has always measured (overview, trends and insights are built on them).
+// RUN_CATS adds what an agent can also be asked to run; ALL_CATS adds what is measured from a browser instead.
+export const RUN_CATS = {...CATS, gpu: {label: "GPU compute", icon: "bolt"}};
+export const ALL_CATS = {...RUN_CATS, browser: {label: "Browser rendering", icon: "activity"}};
+export const CAT_PREFIX = {cpu: ["cpu.", "mac.cpu", "mac.compress", "mac.crypto"], memory: ["mem."], storage: ["sto.", "mac.storage"], gpu: ["gpu."], browser: ["web."]};
 export const TERMINAL = ["done", "partial", "failed", "cancelled", "interrupted", "timeout", "unavailable"];
 export const COMPLETE = ["done", "partial"];
 export const ACTIVE = ["queued", "dispatched", "running"];
 export const STATUS_LABEL = {done: "Completed", partial: "Partial", failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted",
   running: "Running", queued: "Queued", dispatched: "Dispatched", timeout: "Timed out", cancelling: "Cancelling",
   unavailable: "Host unavailable", skipped: "Skipped", idle: "Online", busy: "Busy", offline: "Offline", revoked: "Revoked",
-  disabled: "Disabled", pending: "Awaiting enrolment", removed: "Removed", legacy: "Legacy (local)"};
+  disabled: "Disabled", pending: "Awaiting enrolment", removed: "Removed", legacy: "Legacy (local)", browser: "Browser only"};
 export const PARAM_LABEL = {duration: "Sample duration", max_threads: "Max threads", storage_mb: "Storage test file", mem_mb: "Memory working set", stream_mb: "STREAM array size", repeats: "Repeated trials"};
-export const fmtParam = (k, v) => v == null ? (k === "repeats" ? "1" : "—") : k === "duration" ? `${v} s` : k === "stream_mb" && !v ? "auto" : ["storage_mb", "mem_mb", "stream_mb"].includes(k) ? `${v} MB` : String(v);
+export const GPU_PARAM_LABEL = {gpu_device: "GPU device", power_preference: "GPU preference"};
+export const fmtParam = (k, v) => k === "gpu_device" ? (v == null || v === -1 ? "automatic" : `index ${v}`) : v == null ? (k === "repeats" ? "1" : "—") : k === "duration" ? `${v} s` : k === "stream_mb" && !v ? "auto" : ["storage_mb", "mem_mb", "stream_mb"].includes(k) ? `${v} MB` : String(v);
 
 export const testOf = (run, id) => run?.tests?.find(t => t.test_id === id);
 export function metric(run, testId, key) {
@@ -40,10 +46,47 @@ export const HEADLINES = [
 ];
 HEADLINES.push({id: "mem_triad", label: "DRAM triad", long: "Sustained DRAM bandwidth (STREAM-style triad)", test: "mem.stream", key: () => "triad_mbs", unit: "MB/s", hib: true,
   cat: "memory", tool: "membw", params: ["max_threads", "stream_mb", "repeats"], icon: "memory", how: r => `membw triad · ${r.config.max_threads} threads · arrays ≥4× cache bound`});
+// Native kernels (cpubench, Linux/Windows/macOS): placement is part of comparability, like a config parameter.
+export const NATIVE_CPU = [
+  {id: "ncpu_single", label: "Native integer, 1 worker", long: "Native CPU integer throughput, 1 worker", test: "cpu.native", key: () => "int_single", unit: "ops/s", hib: true,
+    cat: "cpu", tool: "cpubench", params: [], icon: "cpu", how: () => "cpubench xorshift64 · 1 worker"},
+  {id: "ncpu_multi", label: "Native integer, all workers", long: "Native CPU integer throughput, aggregate", test: "cpu.native", key: () => "int_multi", unit: "ops/s", hib: true,
+    cat: "cpu", tool: "cpubench", params: ["max_threads"], icon: "layers", how: r => `cpubench xorshift64 · ${r.config.max_threads} workers`},
+  {id: "nfp_multi", label: "Native FP64, all workers", long: "Native FP64 multiply-add throughput, aggregate", test: "cpu.native", key: () => "fp_multi", unit: "FLOP/s", hib: true,
+    cat: "cpu", tool: "cpubench", params: ["max_threads"], icon: "layers", how: r => `cpubench FP64 chains · ${r.config.max_threads} workers`},
+];
+// GPU: compute (native, through the agent) and rendering (measured in a browser) are separate families, never summed.
+export const GPU_COMPUTE = [
+  {id: "g_fp", label: "FP32 multiply-add", test: "gpu.compute", key: () => "gpu_fp_flops", unit: "FLOP/s", hib: true},
+  {id: "g_int", label: "Integer (xorshift32)", test: "gpu.compute", key: () => "gpu_int_ops", unit: "ops/s", hib: true},
+  {id: "g_triad", label: "Device memory triad", test: "gpu.memory", key: () => "gpu_triad_mbs", unit: "MB/s", hib: true},
+  {id: "g_h2d", label: "Host → device", test: "gpu.memory", key: () => "gpu_h2d_mbs", unit: "MB/s", hib: true},
+  {id: "g_d2h", label: "Device → host", test: "gpu.memory", key: () => "gpu_d2h_mbs", unit: "MB/s", hib: true},
+  {id: "g_sus", label: "Sustained ÷ start", test: "gpu.sustained", key: () => "gpu_sustained_ratio", unit: "%", hib: true},
+];
+export const GPU_RENDER = [
+  {id: "w_hz", label: "Refresh", test: "web.render.pacing", key: () => "refresh_hz", unit: "Hz", hib: true},
+  {id: "w_p95", label: "Frame p95", test: "web.render.pacing", key: () => "frame_p95_ms", unit: "ms", hib: false},
+  {id: "w_late", label: "Late frames", test: "web.render.pacing", key: () => "late_pct", unit: "%", hib: false},
+  {id: "w_cap", label: "Scene held at refresh", test: "web.render.pacing", key: () => "capacity_quads", unit: "quads", hib: true},
+  {id: "w_fill", label: "Fill rate", test: "web.render.throughput", key: () => "fill_mpx_s", unit: "Mpx/s", hib: true},
+  {id: "w_geom", label: "Geometry", test: "web.render.throughput", key: () => "geom_mtri_s", unit: "Mtri/s", hib: true},
+  {id: "w_scene", label: "Scene 1080p", test: "web.render.throughput", key: () => "scene_fps", unit: "frames/s", hib: true},
+  {id: "w_c2d", label: "Canvas 2D", test: "web.canvas2d", key: () => "c2d_redraws_s", unit: "redraws/s", hib: true},
+  {id: "w_up", label: "Texture upload", test: "web.transfer", key: () => "tex_upload_mbs", unit: "MB/s", hib: true},
+  {id: "w_sus", label: "Sustained ÷ start", test: "web.render.sustained", key: () => "sustained_ratio", unit: "%", hib: true},
+];
+export const GPU_WEBGPU = [
+  {id: "wg_fp", label: "WebGPU FP32", test: "web.gpu.compute", key: () => "wgpu_fp_flops", unit: "FLOP/s", hib: true},
+  {id: "wg_int", label: "WebGPU integer", test: "web.gpu.compute", key: () => "wgpu_int_ops", unit: "ops/s", hib: true},
+  {id: "wg_copy", label: "WebGPU copy", test: "web.gpu.memory", key: () => "wgpu_copy_mbs", unit: "MB/s", hib: true},
+];
 export const TRENDS = {
   cpu: [
     {title: "Single-thread throughput", unit: "events/s", series: [HEADLINES[0]]},
     {title: "Multi-thread throughput", unit: "events/s", series: [HEADLINES[1]]},
+    {title: "Native integer throughput", unit: "ops/s", series: [NATIVE_CPU[0], NATIVE_CPU[1]]},
+    {title: "Native FP64 throughput", unit: "FLOP/s", series: [NATIVE_CPU[2]]},
   ],
   memory: [
     {title: "Sustained DRAM bandwidth (triad)", unit: "MB/s", series: [HEADLINES[4]]},
@@ -116,7 +159,7 @@ export function configDiffs(runs, keys = ["duration", "max_threads", "storage_mb
   return keys.map(k => ({key: k, label: PARAM_LABEL[k], values: runs.map(r => ({id: r.id, v: r.config?.[k]}))}))
     .filter(d => new Set(d.values.map(x => x.v)).size > 1);
 }
-export function toolDiffs(runs, tools = ["sysbench", "fio", "stress-ng", "openssl", "memlat", "membw"]) {
+export function toolDiffs(runs, tools = ["sysbench", "fio", "stress-ng", "openssl", "memlat", "membw", "cpubench"]) {
   return tools.map(t => ({tool: t, values: runs.map(r => ({id: r.id, v: toolVersion(r, t)}))}))
     .filter(d => d.values.some(x => x.v) && new Set(d.values.map(x => x.v || "not recorded")).size > 1);
 }

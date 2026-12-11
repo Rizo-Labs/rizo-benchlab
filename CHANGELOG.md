@@ -5,6 +5,82 @@ share a version number. Older agents keep working with newer servers.
 
 ## [Unreleased]
 
+## [2.7.0-beta] – 2026-12-11
+
+Native CPU kernels on every agent platform, GPU benchmarks, and clearer handling of tests a host cannot run. Results
+of every existing test are unchanged and stay comparable. There is no 2.6 public release: 2.6.0 and 2.6.1 were
+private versions, and their changes are included here.
+
+### Added
+- **GPU compute through the agent** (preview): `gpu.compute` (integer and FP32 throughput), `gpu.memory` (device
+  memory triad and copy, host-to-device and device-to-host transfers) and `gpu.sustained` (throughput over 30 s to
+  5 minutes, end against start). One helper, `gpubench`, loads OpenCL at run time on Linux, Windows and macOS. Results
+  are checked against the host, and a device that returns wrong data gets no figure. Profile `gpu-compute`.
+- **Browser rendering tests** (preview) on a new **GPU** page, run in the browser of the device being judged: frame
+  pacing and a load ladder on screen, off-screen fill, geometry and scene throughput, Canvas 2D chart drawing, texture
+  upload and read-back, WebGPU compute and buffer transfers, and an optional 60 s sustained run. The result is stored
+  as an ordinary run with source *browser*. A device without an agent, such as a wall panel, gets a *browser only*
+  record that holds results and can never be sent a job.
+- **GPU identification** in the inventory on every platform: adapters with vendor, driver and version; virtual and
+  server-management adapters told apart from hardware GPUs; and the compute devices the agent can reach, with the
+  index a run selects (`gpu_device`).
+- **Software rendering and software compute devices are detected**, never chosen automatically, and written on the
+  result. The server decides the browser verdict itself from the renderer name.
+- **Native CPU tests** `cpu.native` (integer and FP64, one and N workers) and `cpu.native_scaling` (worker ladder with
+  speed-up, efficiency and the gain from SMT). One portable helper, `cpubench`, is built for Linux, Windows and macOS,
+  so the same workload runs on all three. Workers are pinned one per physical core first, alternating NUMA nodes, with
+  SMT siblings last; macOS is scheduler-managed. Each worker's CPU, node and rate are recorded, and workers below 90 %
+  of the median are named in a note.
+- **Windows agents now measure CPU** as well as memory, through the native CPU tests.
+- **Agents report the tests they can run**, and the server sends only those. Older agents keep working and are never
+  sent a test they do not have.
+- **Skipped tests are disclosed.** On the Run page each selected host lists the tests of the profile it will skip,
+  with the reason, and each run records them as *skipped*. `benchlab run --profile` does the same.
+- `benchlab windows-tls-check` prints a PowerShell check of the Windows enrolment pin against your server.
+- The Linux agent installer takes `--gpu` and `--no-gpu` (see *Changed*).
+
+### Changed
+- **GPU tests are off on every host until its administrator turns them on.** The policy needs `gpu` in
+  `allowed_categories`. On Linux the agent's systemd unit hides every device, so the installer's `--gpu` also writes
+  a drop-in that shows the agent the DRM and NVIDIA character devices only. No driver or OpenCL runtime is installed
+  or configured by BenchLab. Until the policy allows `gpu`, the agent does not run the GPU helper at all, so
+  upgrading an agent loads no OpenCL runtime. Display adapters are still listed in the inventory.
+- **There is no GPU score.** Compute and rendering are separate families with separate metrics. Nothing adds them.
+- The Linux bundle's `gpubench` is dynamically linked (it must load the vendor's OpenCL driver) and needs glibc 2.34
+  or later. The other helpers stay statically linked.
+- A page left open across a server upgrade now says so and reloads on the next navigation, instead of running the
+  old interface against the new server.
+- Server, agent and core are version 2.7.0. Catalogue version 6. No database schema change.
+
+### Fixed
+- CSV exports escape formula-like text, including labels beginning with a sign followed by a digit.
+- Rebuilt container and native bundles replace stale files with the same name before publishing a manifest.
+- The Windows certificate check now also enforces the TLS server authentication purpose.
+- GPU memory tests check device copies and account for all five buffers within the memory budget.
+  Comparisons flag differing array sizes, browser versions and software rendering.
+- On-screen measurements stop waiting for frames when the tab is hidden or the run is cancelled.
+- **Windows enrolment on a machine that does not already trust the server's CA** failed in the bootstrap download
+  when the server's certificate was issued by an intermediate CA. The pin built its chain from the root alone and
+  ignored the intermediate the server sends. The bootstrap command and `install.ps1` now share one check that builds
+  the chain from the handshake's certificates and requires it to end at the pinned CA.
+
+### Known limitations
+- Multi-GPU selection uses the current OpenCL enumeration order. Verify the device recorded for each test.
+  Multiple devices were tested with a simulated runtime only.
+- **GPU tests have never been run on Windows.** The helper cross-compiles cleanly and imports only system DLLs.
+  OpenCL from the agent's service session is untested.
+- **GPU hardware coverage is narrow.** Native compute was run on an NVIDIA Quadro RTX 5000 and an Intel Arc A380
+  (Linux) and an Apple M4. Browser rendering was run in headless Chrome on an Apple M4, not yet on a physical
+  display. Integrated Intel graphics and AMD GPUs are untested. The record is in
+  [docs/GPU-BENCHMARKS.md](docs/GPU-BENCHMARKS.md#validation).
+- Native GPU results depend on the OpenCL platform and driver as much as on the hardware. Compare like with like.
+- No GPU temperatures are recorded. The sustained tests show the effect of throttling, not its cause.
+- The native CPU and GPU helpers are built for x86-64 on Linux. On aarch64 Linux those tests are not offered.
+- Windows: the native CPU tests use processor group 0 only (at most 64 logical CPUs), as the memory tests do.
+- The clean-machine qualification of 2.5.0-beta was not repeated in full for this candidate. See the platform table
+  in the README for what was re-checked.
+- The limitations listed under 2.5.0-beta still apply.
+
 ## [2.5.0-beta] – 2026-12-08
 
 The first public release. The application's behaviour is unchanged from 2.4.0 except where listed. Everything below
