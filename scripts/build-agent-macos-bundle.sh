@@ -69,8 +69,10 @@ CFLAGS="-O2 -Wall -Wextra -Werror -pthread -mmacosx-version-min=12.0"
 "$CC" $CFLAGS -o "$W/stage/bin/memlat" "$W/src/benchcore/native/memlat.c" -lm
 "$CC" $CFLAGS -o "$W/stage/bin/membw" "$W/src/benchcore/native/membw.c" -lm
 "$CC" $CFLAGS -o "$W/stage/bin/macbench" "$W/src/benchcore/native/macbench.c" -lm -lz
+"$CC" $CFLAGS -ffp-contract=off -o "$W/stage/bin/cpubench" "$W/src/benchcore/native/cpubench.c" -lm
 "$CC" $CFLAGS -o "$W/stage/bin/darwin_guard" "$W/src/benchcore/native/darwin_guard.c"
-strip "$W/stage/bin/memlat" "$W/stage/bin/membw" "$W/stage/bin/macbench" "$W/stage/bin/darwin_guard"
+"$CC" $CFLAGS -o "$W/stage/bin/gpubench" "$W/src/benchcore/native/gpubench.c" -lm
+strip "$W/stage/bin/memlat" "$W/stage/bin/membw" "$W/stage/bin/macbench" "$W/stage/bin/cpubench" "$W/stage/bin/gpubench" "$W/stage/bin/darwin_guard"
 printf '%s\n%s\n' "$VERSION" "$COMMIT$DIRTY" > "$W/stage/VERSION"
 
 mkdir -p "$OUT"

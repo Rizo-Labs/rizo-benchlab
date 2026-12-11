@@ -194,6 +194,9 @@ def clean_policy(p):
               "policy_generation"):
         if k in p:
             keep[k] = p[k]
+    # tests the agent reports it can run here (2.6.0+); only known catalogue IDs are kept
+    if isinstance(p.get("tests"), list):
+        keep["tests"] = [t for t in p["tests"][:256] if isinstance(t, str) and t in benchmarks.TESTS]
     return _bounded_json(keep, 8192, "policy")
 
 

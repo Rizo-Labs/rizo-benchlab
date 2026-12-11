@@ -198,8 +198,11 @@ class HostBusy(Exception):
     pass
 
 
-def render_default(classification, scratch=None, windows=WINDOWS):
+def render_default(classification, scratch=None, windows=WINDOWS, gpu=False):
+    """gpu: also allow the gpu category (native GPU tests). It is never a default: the operator asks for it."""
     d = DEFAULTS[classification]
+    if gpu:
+        d = dict(d, allowed_categories=d["allowed_categories"] + ",gpu")
     scratch = scratch or (os.path.join(PROGRAMDATA, "RizoBench", "scratch") if windows else "/var/lib/rizobench-agent/scratch")
     owner = "Administrators-owned" if windows else "root-owned"
     restart = "Restart-Service RizoBenchAgent" if windows else "systemctl restart rizobench-agent"
@@ -226,7 +229,7 @@ max_load_per_cpu = {d['max_load_per_cpu']}
 # Refuse to start if overall CPU busy % (1 s sample) is above this (Windows, which has no load average).
 max_cpu_busy_pct = {d['max_cpu_busy_pct']}
 max_job_seconds = {d['max_job_seconds']}
-# Remove "storage" to forbid storage tests on this host.
+# Remove "storage" to forbid storage tests on this host. Add "gpu" to allow the native GPU tests.
 allowed_categories = {d['allowed_categories']}
 
 [scratch]

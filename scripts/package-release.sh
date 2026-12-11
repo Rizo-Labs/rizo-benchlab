@@ -9,7 +9,7 @@
 #   rizo-benchlab-agent-bundles-<label>.tar.gz   Linux (x86-64 + AArch64 helpers), Windows x64 and, if given, macOS arm64
 #                                                bundles with their manifests, laid out for install-server.sh --bundles
 #   SHA256SUMS
-# <label> is the release label from the compose file's default image tag (for example 2.5.0-beta).
+# <label> is the release label from the compose file's default image tag (for example 2.7.0-beta).
 # Needs: git, gcc + static libc, x86_64-w64-mingw32-gcc-posix, aarch64-linux-gnu-gcc (set RIZOBENCH_REQUIRE_AARCH64=0
 # to allow a bundle without AArch64 helpers).
 set -euo pipefail

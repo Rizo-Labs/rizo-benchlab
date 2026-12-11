@@ -2,7 +2,7 @@
 import {html, setHTML, $} from "./lib/dom.js";
 import {api, setAuthLostHandler, isAbort} from "./lib/api.js";
 import {transition, shake} from "./lib/motion.js";
-import {activity, getCatalogue} from "./lib/store.js";
+import {activity, getCatalogue, uiStale} from "./lib/store.js";
 import {renderShell} from "./shell.js";
 import {setupCharts} from "./ui/charts.js";
 import {icon, BRAND_MARK} from "./ui/icons.js";
@@ -17,6 +17,7 @@ const PAGES = {
   cpu: () => import("./pages/cpu.js"),
   memory: () => import("./pages/memory.js"),
   storage: () => import("./pages/storage.js"),
+  gpu: () => import("./pages/gpu.js"),
   purchase: () => import("./pages/procurement.js"),
   hardware: () => import("./pages/hardware.js"),
   hosts: () => import("./pages/hosts.js"),
@@ -53,6 +54,7 @@ function parseHash() {
 
 async function route() {
   if (!me) return;
+  if (uiStale()) { location.reload(); return; }      // BenchLab was redeployed: load the new UI with this navigation
   const seq = ++routeSeq;
   const {name, params} = parseHash();
   shell.setActive(name);
@@ -86,6 +88,9 @@ async function route() {
   main.focus({preventScroll: true});
 }
 addEventListener("hashchange", route);
+addEventListener("benchlab:ui-updated", () => toast("BenchLab has been updated", {kind: "info", timeout: 0,
+  sub: "This page is still running the previous version. Reload to use the new one; moving to another page reloads it too.",
+  action: {label: "Reload", onClick: () => location.reload()}}));
 /** Allow pages to navigate programmatically without a duplicate history entry. */
 export const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
 

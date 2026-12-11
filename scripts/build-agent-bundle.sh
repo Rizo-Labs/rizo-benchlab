@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the agent bundles served by the central server, each with a manifest carrying its SHA-256:
-#   linux: stdlib-only Python agent + statically linked native memory helpers (memlat, membw)  -> manifest.json
-#   win64: the same Python packages + the pinned CPython embeddable runtime + MinGW-built memlat.exe, membw.exe and
+#   linux: stdlib-only Python agent + statically linked native helpers (memlat, membw, cpubench) -> manifest.json
+#   win64: the same Python packages + the pinned CPython embeddable runtime + MinGW-built memlat.exe, membw.exe, cpubench.exe and
 #          the rizobench-svc.exe service host + install.ps1/uninstall.ps1                    -> manifest-win64.json
 # Requires Linux x86_64 with gcc and static glibc; win64 also needs gcc-mingw-w64-x86-64-posix. The CPython zip is
 # downloaded once per pinned version into $RIZOBENCH_BUILD_CACHE (default ~/.cache/rizobench-build) and must match the
@@ -54,7 +54,13 @@ find "$S" -name __pycache__ -prune -exec rm -rf {} +
 CFLAGS="-O2 -march=x86-64-v2 -mtune=generic -static -pthread -Wall"
 gcc $CFLAGS -o "$S/bin/memlat" "$W/benchcore/native/memlat.c" -lm
 gcc $CFLAGS -o "$S/bin/membw" "$W/benchcore/native/membw.c" -lm
-strip "$S/bin/memlat" "$S/bin/membw"
+gcc $CFLAGS -ffp-contract=off -o "$S/bin/cpubench" "$W/benchcore/native/cpubench.c" -lm
+# gpubench loads the OpenCL runtime with dlopen, so unlike the other helpers it is dynamically linked (libc and libm
+# only). It must still start on every supported distribution: refuse a build that needs a glibc newer than 2.34.
+gcc -O2 -Wall -Wextra -Werror -o "$S/bin/gpubench" "$W/benchcore/native/gpubench.c" -lm -ldl
+NEED=$(objdump -T "$S/bin/gpubench" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+[ "$(printf '%s\n' "$NEED" GLIBC_2.34 | sort -V | tail -1)" = GLIBC_2.34 ] || { echo "gpubench needs $NEED (limit GLIBC_2.34)" >&2; exit 1; }
+strip "$S/bin/memlat" "$S/bin/membw" "$S/bin/cpubench" "$S/bin/gpubench"
 # AArch64 helpers (Debian gcc-aarch64-linux-gnu + libc6-dev-arm64-cross); the installer selects them on aarch64 hosts.
 ACC=$(command -v aarch64-linux-gnu-gcc || true)
 if [ -n "$ACC" ]; then
@@ -109,6 +115,8 @@ find "$WS" -name __pycache__ -prune -exec rm -rf {} +
 WFLAGS="-O2 -march=x86-64-v2 -mtune=generic -static -Wall"
 "$MINGW" $WFLAGS -o "$WS/bin/memlat.exe" "$W/benchcore/native/memlat.c" -lm
 "$MINGW" $WFLAGS -o "$WS/bin/membw.exe" "$W/benchcore/native/membw.c" -lm
+"$MINGW" $WFLAGS -ffp-contract=off -o "$WS/bin/cpubench.exe" "$W/benchcore/native/cpubench.c" -lm
+"$MINGW" $WFLAGS -Wextra -Werror -o "$WS/bin/gpubench.exe" "$W/benchcore/native/gpubench.c" -lm
 "$MINGW" $WFLAGS -municode -o "$WS/bin/rizobench-svc.exe" "$W/agent/windows/rizobench-svc.c"
 x86_64-w64-mingw32-strip "$WS/bin/"*.exe
 bash "$ROOT/scripts/toolchain-licences.sh" "$WS/licenses" "$MINGW"   # MinGW-w64 runtime and libgcc notices

@@ -25,6 +25,7 @@ def main(argv=None):
         p.add_argument("--stdout", action="store_true",
                        help="print the generated password once on this terminal instead of writing ADMIN-HANDOVER.txt")
     sub.add_parser("serve")
+    sub.add_parser("windows-tls-check", help="print a token-free Windows PowerShell check of the bootstrap TLS pin against this server")
     sub.add_parser("migrate", help="apply schema migrations (takes a pre-migration backup) and exit")
     b = sub.add_parser("backup", help="online consistent SQLite backup")
     b.add_argument("--dest", help="target file (default BACKUP_DIR/benchlab-<ts>.db)")
@@ -72,6 +73,14 @@ def main(argv=None):
         # Never create an empty database by accident (e.g. when run without the service environment).
         print(f"error: no database at {config.DB_PATH}; is BENCHLAB_DATA set? (for a packaged install use: sudo benchlab-admin ...)", file=sys.stderr)
         return 2
+    if a.cmd == "windows-tls-check":
+        from . import hosts
+        cmd = hosts.windows_tls_check_command()
+        if not cmd:
+            print("error: no agent CA configured (BENCHLAB_AGENT_CA_FILE); there is nothing to pin", file=sys.stderr)
+            return 1
+        print(cmd)
+        return 0
     db.init()
     actor = "cli:" + os.environ.get("SUDO_USER", os.environ.get("USER", "local"))
     if a.cmd in ("run", "status", "cancel"):
@@ -204,7 +213,10 @@ def _runs_cmd(a, actor):
     try:
         cid, rids = scheduler.create_campaign(ids, a.profile, cfg, label=a.label, mode=a.mode, max_parallel=a.max_parallel,
                                               confirm_saturation=a.confirm_saturation, confirm_production=a.confirm_production,
-                                              actor=actor)
+                                              actor=actor, skip_unavailable=not a.tests)   # a profile spans platforms; --tests is exact
+        for rid in rids:
+            for t in db.query("SELECT test_id, error FROM run_tests WHERE run_id=? AND status='skipped'", (rid,)):
+                print(f"run {rid}: {t['test_id']} {t['error']}", file=sys.stderr)
     except (ValueError, OverflowError) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 3

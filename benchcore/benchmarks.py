@@ -17,9 +17,12 @@ from .runner import Skipped, ToolError, tool_path
 # earlier runs measured. Block sizes are KiB and must be a power of two; queue depth applies to the sequential, random and
 # mixed tests (the QD1 latency test is QD1 by definition); jobs = fio numjobs against the same disposable file.
 LIMITS = {"duration": (1, 60), "storage_mb": (64, 65536), "mem_mb": (16, 4096), "stream_mb": (0, 196608), "repeats": (1, 10),
-          "sto_seq_bs_kib": (0, 16384), "sto_rand_bs_kib": (0, 1024), "sto_qd": (0, 256), "sto_jobs": (1, 64)}
+          "sto_seq_bs_kib": (0, 16384), "sto_rand_bs_kib": (0, 1024), "sto_qd": (0, 256), "sto_jobs": (1, 64),
+          "gpu_device": (-1, 31)}
+# gpu_device (agent 2.7.0+): the native GPU tests' device, by its position in the host's compute device list (Hardware
+# page); -1 lets the helper choose the first hardware GPU. Tests of other categories ignore it.
 DEFAULTS = {"duration": 5, "storage_mb": 512, "mem_mb": 256, "stream_mb": 0, "repeats": 1,
-            "sto_seq_bs_kib": 0, "sto_rand_bs_kib": 0, "sto_qd": 0, "sto_jobs": 1}
+            "sto_seq_bs_kib": 0, "sto_rand_bs_kib": 0, "sto_qd": 0, "sto_jobs": 1, "gpu_device": -1}
 STORAGE_KEYS = ("sto_seq_bs_kib", "sto_rand_bs_kib", "sto_qd", "sto_jobs")
 # Keys and ranges understood by agents older than 2.1.0 (benchcore methodology 1). The server must never send these
 # agents anything else: their own validate_config refuses unknown keys. See benchlab.scheduler.agent_config.
@@ -27,6 +30,9 @@ LEGACY_LIMITS = {"duration": (1, 60), "storage_mb": (64, 8192), "mem_mb": (16, 1
 # Keys and ranges understood by agents 2.1.0 to 2.3.x (no storage parameters, storage file at most 8 GiB).
 LIMITS_2_1 = {"duration": (1, 60), "storage_mb": (64, 8192), "mem_mb": (16, 4096), "stream_mb": (0, 196608), "repeats": (1, 10)}
 STORAGE_PARAMS_AGENT = (2, 4, 0)
+# Keys understood by agents 2.4.0 to 2.6.x (no GPU device selection).
+GPU_AGENT = (2, 7, 0)
+LIMITS_2_4 = {k: v for k, v in LIMITS.items() if k != "gpu_device"}
 
 
 def agent_limits(version):
@@ -35,6 +41,8 @@ def agent_limits(version):
         return LEGACY_LIMITS
     if version < STORAGE_PARAMS_AGENT:
         return LIMITS_2_1
+    if version < GPU_AGENT:
+        return LIMITS_2_4
     return LIMITS
 METHODOLOGY = 2          # memory methodology generation; bump with the workload versions of the memory tests
 NATIVE_VERSION = "benchlab-native 2.1"   # 2.1: membw times each repetition from the earliest thread start
@@ -84,6 +92,8 @@ def validate_config(cfg, ncpu_limit=None):
     for t in tests:
         if not isinstance(t, str) or t not in TESTS:
             raise ValueError(f"unknown test {str(t)[:40]!r}")
+        if TESTS[t].get("browser"):
+            raise ValueError(f"{t} runs in a browser (GPU page), not through an agent")
     out["tests"] = list(dict.fromkeys(tests))
     return out
 
@@ -195,6 +205,124 @@ def t_mac_7zip(ctx):
 
 
 # ---------------------------------------------------------------- parsers (pure, unit tested)
+# ---------------------------------------------------------------- native CPU kernels (cpubench: Linux, Windows, macOS)
+CPUBENCH_VERSION = "benchlab-native cpubench 1"
+CPUBENCH_PLACEMENT = {True: "pinned: cores first, nodes interleaved", False: "scheduler-managed"}
+
+
+def parse_cpubench(out):
+    try:
+        r = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise ToolError("cpubench produced invalid JSON")
+    if r.get("cpubench") != 1 or not isinstance(r.get("rates"), list) or len(r["rates"]) != r.get("workers"):
+        raise ToolError("cpubench output is not a version-1 result")
+    if not r["total"] > 0:
+        raise ToolError("cpubench measured no work")
+    return r
+
+
+def _cpubench(ctx, kernel, workers):
+    pin = 0 if ctx.host.get("platform") == "macos" else 1
+    d = ctx.cfg["duration"]
+    out, _ = ctx.exec(["cpubench", kernel, str(d), str(workers), str(pin)], d + 30)
+    r = parse_cpubench(out)
+    if r["oversubscribed"]:
+        ctx.note(f"{workers} workers exceed the {r['permitted_cpus']} CPUs this agent may use; some CPUs ran two workers")
+    return r
+
+
+def _placement_params(r):
+    return {"placement": r["placement"], "compiler": r.get("compiler"), "cpubench_platform": r["platform"]}
+
+
+def _smt_note(ctx, r, phys):
+    if r["smt_shared_cores"]:
+        ctx.note(f"{r['workers']} workers on {phys or '?'} physical cores: {r['smt_shared_cores']} cores ran two workers "
+                 "(SMT siblings), so per-worker throughput is shared on those cores")
+
+
+SLOW_WORKER = 0.9   # a worker below this fraction of the median worker is named in a note
+
+
+def _slow_workers_note(ctx, r, what):
+    """Name the workers well below the median, with CPU and node, so an imbalance can be traced to its CPUs."""
+    rates = r["rates"]
+    if len(rates) < 2:
+        return
+    med = sorted(rates)[len(rates) // 2]
+    slow = sorted((x, i) for i, x in enumerate(rates) if x < SLOW_WORKER * med)
+    if not slow:
+        return
+    where = lambda i: (f"CPU {r['cpus'][i]}" + (f" (node {r['nodes'][i]})" if r["nodes"][i] >= 0 else "")
+                       if r["cpus"][i] >= 0 else f"worker {i}")
+    shown = ", ".join(f"{where(i)} {x / med * 100:.0f} %" for x, i in slow[:6])
+    more = f" and {len(slow) - 6} more" if len(slow) > 6 else ""
+    ctx.note(f"{what}, {r['workers']} workers: {len(slow)} below {SLOW_WORKER * 100:.0f} % of the median worker: {shown}{more}")
+
+
+def _worker_points(iN, fN):
+    """Per-worker record of the multi-worker runs. Placement is deterministic, so worker i is on the same CPU in both
+    kernels when pinned; the CPUs are kept for each kernel all the same."""
+    return [{"x": i, "cpu": iN["cpus"][i], "node": iN["nodes"][i], "int_ops": iN["rates"][i], "int_ran_s": (iN.get("ran_s") or [None] * iN["workers"])[i],
+             "fp_cpu": fN["cpus"][i], "fp_flops": fN["rates"][i]} for i in range(iN["workers"])]
+
+
+def t_cpu_native(ctx):
+    n, phys = ctx.cfg["max_threads"], ctx.host.get("physical_cores")
+    res = {}
+    for kernel in ("int", "fp"):
+        ctx.status(f"cpubench {kernel}, 1 worker")
+        one = _cpubench(ctx, kernel, 1)
+        ctx.status(f"cpubench {kernel}, {n} workers")
+        many = _cpubench(ctx, kernel, n)
+        res[kernel] = (one, many)
+    i1, iN = res["int"]
+    f1, fN = res["fp"]
+    _smt_note(ctx, iN, phys)
+    _slow_workers_note(ctx, iN, "Integer")
+    _slow_workers_note(ctx, fN, "FP64")
+    return {"series": {"workers": {"x": "worker", "points": _worker_points(iN, fN)}},
+            "metrics": [metric("int_single", "Integer ops/s (1 worker)", i1["total"], "ops/s"),
+                        metric("int_multi", f"Integer ops/s ({n} workers, aggregate)", iN["total"], "ops/s"),
+                        metric("fp_single", "FP64 multiply-add FLOP/s (1 worker)", f1["total"], "FLOP/s"),
+                        metric("fp_multi", f"FP64 multiply-add FLOP/s ({n} workers, aggregate)", fN["total"], "FLOP/s"),
+                        metric("int_speedup", f"Integer speed-up at {n} workers", iN["total"] / i1["total"], "×"),
+                        metric("int_imbalance", "Integer worker imbalance (fastest ÷ slowest)", iN["imbalance"], "×", False)],
+            "params": {"threads": n, "method": "xorshift64 integer loop; 8 dependent FP64 multiply-add chains",
+                       "aggregation": "sum of per-worker rates", "cpus": iN["cpus"], "nodes": iN["nodes"],
+                       "smt_shared_cores": iN["smt_shared_cores"], "nodes_used": iN["nodes_used"], **_placement_params(iN)}}
+
+
+def t_cpu_native_scaling(ctx):
+    phys = ctx.host.get("physical_cores")
+    pts, base = [], None
+    for t in thread_ladder(ctx.cfg["max_threads"], topology_marks(ctx.host)):
+        ctx.status(f"cpubench int scaling, {t} workers")
+        r = _cpubench(ctx, "int", t)
+        base = base or r["total"]
+        prev = pts[-1] if pts else None
+        marginal = ((r["total"] - prev["ops"]) / (t - prev["x"]) / base * 100) if prev else 100.0
+        pts.append({"x": t, "ops": r["total"], "speedup": r["total"] / base, "efficiency": r["total"] / base / t * 100,
+                    "marginal_pct": marginal, "imbalance": r["imbalance"], "smt_shared_cores": r["smt_shared_cores"],
+                    "nodes_used": r["nodes_used"], "cpus": r["cpus"], "rates": r["rates"]})
+    _slow_workers_note(ctx, r, "Integer scaling, largest step")
+    best = max(pts, key=lambda p: p["ops"])
+    ms = [metric("peak_ops", "Peak integer ops/s", best["ops"], "ops/s"),
+          metric("peak_threads", "Workers at peak", best["x"], "threads"),
+          metric("speedup_max", "Speed-up at max workers", pts[-1]["speedup"], "×"),
+          metric("scale_eff", "Scaling efficiency at max workers", pts[-1]["efficiency"], "%"),
+          metric("marginal_last", "Marginal gain per added worker (last step)", pts[-1]["marginal_pct"], "%")]
+    at_phys = next((p for p in pts if p["x"] == phys), None)
+    if at_phys and pts[-1]["x"] > phys:
+        # every core busy once vs. SMT siblings added: what the second hardware thread per core contributes
+        ms.append(metric("smt_gain", f"Gain from SMT ({phys} → {pts[-1]['x']} workers)",
+                         (pts[-1]["ops"] / at_phys["ops"] - 1) * 100, "%"))
+    return {"metrics": ms, "series": {"scaling": {"x": "threads", "points": pts}},
+            "params": {"ladder": [p["x"] for p in pts], "method": "xorshift64 integer loop",
+                       "aggregation": "sum of per-worker rates", **_placement_params(r)}}
+
+
 def parse_sysbench_cpu(out):
     return {"eps": _num(r"events per second:\s+([\d.]+)", out, "events/s"),
             "lat_avg_ms": _num(r"avg:\s+([\d.]+)", out, "avg latency"),
@@ -308,6 +436,8 @@ def tool_versions(bin_dir=None):
         v["memlat"] = f"{NATIVE_VERSION} (pointer-chase, page-size controlled, repeated passes)"
         v["membw"] = f"{NATIVE_VERSION} (STREAM-style kernels, pinned spread placement, per-thread timing, start-to-end span)"
         v["native_build"] = comp
+        v["cpubench"] = CPUBENCH_VERSION
+        v["gpubench"] = GPUBENCH_VERSION
         for name in ("sysbench", "fio", "stress-ng", "openssl", "numactl"):
             v[name] = "unavailable"
         return v
@@ -322,6 +452,8 @@ def tool_versions(bin_dir=None):
         except Exception:
             v[name] = "unavailable"
     v["memlat"] = f"{NATIVE_VERSION} (pointer-chase, page-size controlled, repeated passes)"
+    v["cpubench"] = CPUBENCH_VERSION
+    v["gpubench"] = GPUBENCH_VERSION
     placement = "scheduler-managed placement" if __import__("sys").platform == "darwin" else "pinned spread placement"
     v["membw"] = f"{NATIVE_VERSION} (STREAM-style kernels, {placement}, per-thread timing, start-to-end span)"
     if __import__("sys").platform == "darwin":
@@ -970,6 +1102,128 @@ def t_sto_latency(ctx):
             "series": {"percentiles": {"x": "percentile", "points": pts}}, "params": _sto_params(ctx)}
 
 
+# ---------------------------------------------------------------- native GPU compute (gpubench: OpenCL on Linux, Windows, macOS)
+# These measure compute only. Rendering is measured in a browser (benchlab/browserbench.py) and the two families are never
+# combined into one figure: a device that is fast at one may be slow at the other, and the software stacks differ.
+GPUBENCH_VERSION = "benchlab-native gpubench 1 (OpenCL loaded at run time)"
+SUSTAINED_MIN_S, SUSTAINED_MAX_S = 30, 300
+
+
+def sustained_seconds(cfg):
+    return max(SUSTAINED_MIN_S, min(SUSTAINED_MAX_S, 6 * cfg["duration"]))
+
+
+def parse_gpubench(out, mode):
+    """The helper's result for `mode`. A machine that cannot run the test (no OpenCL runtime, no hardware GPU in it, no
+    such device index) is reported by the helper as status "unavailable" and becomes a skipped test with that reason."""
+    try:
+        r = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise ToolError("gpubench produced invalid JSON")
+    if not isinstance(r, dict) or r.get("gpubench") != 1 or r.get("mode") != mode:
+        raise ToolError("gpubench output is not a version-1 result for this test")
+    if r.get("status") == "unavailable":
+        raise Skipped(str(r.get("reason") or "no GPU compute device is available")[:300])
+    if r.get("status") != "ok" or not isinstance(r.get("device"), dict) or r.get("verified") is not True:
+        raise ToolError(f"gpubench failed: {str(r.get('reason') or 'no verified result')[:300]}")
+    return r
+
+
+def _gpubench(ctx, mode, seconds, *extra):
+    argv = ["gpubench", mode, str(seconds), str(ctx.cfg.get("gpu_device", -1)), *map(str, extra)]
+    out, _ = ctx.exec(argv, 4 * seconds + 90)
+    r = parse_gpubench(out, mode)
+    d = r["device"]
+    if d.get("software"):
+        ctx.note(f"Device {d.get('index')} ({d.get('name')}) is a software device ({d.get('software_reason')}): this result "
+                 "measures the CPU through OpenCL, not a GPU")
+    if d.get("unified_memory"):
+        ctx.note("This GPU shares host memory: device memory and transfer figures are system-memory figures")
+    return r
+
+
+def _gpu_params(r):
+    d = r["device"]
+    return {"api": r.get("api"), "device": d.get("name"), "device_index": d.get("index"), "selection": r.get("selection"),
+            "vendor": d.get("vendor"), "driver": d.get("driver"), "platform": d.get("platform"),
+            "device_version": d.get("device_version"), "device_type": d.get("type"), "software": bool(d.get("software")),
+            "unified_memory": bool(d.get("unified_memory")), "device_memory_bytes": d.get("memory_bytes"),
+            "devices_seen": r.get("devices_seen")}
+
+
+def _stat(r, key):
+    s = r.get(key)
+    if not isinstance(s, dict) or not isinstance(s.get("median"), (int, float)) or not s["median"] > 0:
+        raise ToolError(f"gpubench measured no work for {key}")
+    return s
+
+
+def t_gpu_compute(ctx):
+    r = _gpubench(ctx, "compute", ctx.cfg["duration"])
+    i, f = _stat(r, "int_ops"), _stat(r, "fp_flops")
+    return {"metrics": [metric("gpu_int_ops", "GPU integer ops/s (xorshift32)", i["median"], "ops/s"),
+                        metric("gpu_fp_flops", "GPU FP32 multiply-add FLOP/s", f["median"], "FLOP/s"),
+                        metric("gpu_int_cv", "Integer run-to-run variation", i["cv"] * 100, "%", False),
+                        metric("gpu_fp_cv", "FP32 run-to-run variation", f["cv"] * 100, "%", False)],
+            "params": {"method": "2^20 work items per dispatch, rounds calibrated to about 150 ms; two warm-up dispatches "
+                                 "discarded; median over dispatches; results checked against the host",
+                       "items": r.get("items"), "int_iters": r.get("int_iters"), "fp_iters": r.get("fp_iters"),
+                       "int_samples": i["samples"], "fp_samples": f["samples"], "int_best": i["best"], "fp_best": f["best"],
+                       **_gpu_params(r)}}
+
+
+def t_gpu_memory(ctx):
+    # three device arrays and two host copies of one array: keep the host side inside the benchmark memory budget
+    budget = _mem_budget_mb(ctx)
+    if budget < 80:
+        raise Skipped(f"memory budget ({budget} MiB) is too small for the GPU transfer buffers")
+    # Unified-memory GPUs can consume host RAM for all three device arrays as well as both host copies.
+    array_mb = min(128, budget // 5 // 16 * 16)
+    r = _gpubench(ctx, "memory", ctx.cfg["duration"], array_mb)
+    tri, cp, wr, rd = (_stat(r, k) for k in ("triad_bps", "copy_bps", "write_bps", "read_bps"))
+    return {"metrics": [metric("gpu_triad_mbs", "Device memory triad", tri["median"] / 1e6, "MB/s"),
+                        metric("gpu_copy_mbs", "Device memory copy", cp["median"] / 1e6, "MB/s"),
+                        metric("gpu_h2d_mbs", "Host to device transfer", wr["median"] / 1e6, "MB/s"),
+                        metric("gpu_d2h_mbs", "Device to host transfer", rd["median"] / 1e6, "MB/s")],
+            "params": {"method": "triad a=b+s*c (12 bytes moved per element) and buffer copy (8 bytes per element) on the "
+                                 "device; write and read of one array from pageable host memory; median over repetitions; "
+                                 "data verified",
+                       "array_bytes": r.get("array_bytes"), "triad_best_mbs": tri["best"] / 1e6, "copy_best_mbs": cp["best"] / 1e6,
+                       "h2d_best_mbs": wr["best"] / 1e6, "d2h_best_mbs": rd["best"] / 1e6,
+                       "samples": {"triad": tri["samples"], "copy": cp["samples"], "h2d": wr["samples"], "d2h": rd["samples"]},
+                       **_gpu_params(r)}}
+
+
+def sustained_summary(points):
+    """start = median of the first fifth of the windows, end = median of the last fifth; the ratio is what the device
+    still delivers at the end of the run relative to the start (100 % = no throttling seen)."""
+    v = [p["flops"] for p in points]
+    k = max(1, len(v) // 5)
+    start, end = _median(v[:k]), _median(v[-k:])
+    return {"start": start, "end": end, "ratio_pct": end / start * 100, "lowest": min(v), "lowest_pct": min(v) / start * 100}
+
+
+def t_gpu_sustained(ctx):
+    secs = sustained_seconds(ctx.cfg)
+    r = _gpubench(ctx, "sustained", secs)
+    pts = [{"x": p["t"], "flops": p["flops"]} for p in r.get("points") or []
+           if isinstance(p, dict) and isinstance(p.get("flops"), (int, float)) and p["flops"] > 0 and p.get("t", 0) <= secs + 1e-6]
+    if len(pts) < 5:
+        raise ToolError("gpubench returned too few sustained windows")
+    s = sustained_summary(pts)
+    if s["ratio_pct"] < 90:
+        ctx.note(f"Throughput fell to {s['ratio_pct']:.0f} % of its starting level over {secs} s: thermal or power limiting, "
+                 "or other work on the GPU")
+    return {"series": {"sustained": {"x": "seconds", "points": pts}},
+            "metrics": [metric("gpu_sustained_flops", f"FP32 FLOP/s at the end of {secs} s", s["end"], "FLOP/s"),
+                        metric("gpu_sustained_ratio", "Sustained ÷ starting throughput", s["ratio_pct"], "%"),
+                        metric("gpu_sustained_lowest", "Lowest window ÷ starting throughput", s["lowest_pct"], "%")],
+            "params": {"method": "FP32 kernel dispatched continuously; mean rate per window; start and end are the medians "
+                                 "of the first and last fifth of the windows",
+                       "seconds": secs, "window_s": r.get("window_s"), "dispatches": r.get("dispatches"),
+                       "start_flops": s["start"], "temperature": "not recorded", **_gpu_params(r)}}
+
+
 def _stream_est(c):
     # v2 arrays are >= 768 MiB (often ~3 GiB): roughly 0.35 s per repetition of all kernels on a mid-range server
     return 10 + max(5, min(40, c["duration"] * 3)) * 0.35 * int(c.get("repeats") or 1)
@@ -995,6 +1249,37 @@ TESTS = {
     "mac.storage.native": dict(title="Native scratch storage", category="storage", tool="macbench", fn=t_mac_storage, v=1,
                                 compare=["duration", "storage_mb", "scratch"], est=lambda c: c["duration"] + 20,
                                 desc="Bounded disposable-file sequential read/write and random-read benchmark on verified local APFS/HFS scratch."),
+    # Native kernels from one portable source (benchcore/native/cpubench.c): the same workload on Linux, Windows and
+    # macOS, so results compare across platforms when placement and helper version match. `advertised`: dispatched only to
+    # agents that list the test in what they report (agents up to 2.5.0 report nothing and never receive it).
+    "cpu.native": dict(title="Native CPU throughput (integer and FP64)", category="cpu", tool="cpubench", fn=t_cpu_native, v=1,
+                       compare=["duration", "max_threads"], est=lambda c: 4 * (c["duration"] + 1), advertised=True,
+                       desc="Fixed xorshift64 integer loop (the macOS native kernel) and eight dependent FP64 multiply-add chains, "
+                            "1 worker and max_threads workers (aggregate of per-worker rates). Workers are pinned one per "
+                            "physical core first, alternating NUMA nodes/sockets, SMT siblings last; macOS is scheduler-managed. "
+                            "Runs natively on Linux, Windows and macOS."),
+    "cpu.native_scaling": dict(title="Native CPU worker-count scaling", category="cpu", tool="cpubench", fn=t_cpu_native_scaling, v=1,
+                               compare=["duration", "max_threads"], advertised=True,
+                               est=lambda c: len(thread_ladder(c["max_threads"])) * (c["duration"] + 1) + 2 * (c["duration"] + 1),
+                               desc="Native integer kernel at 1, 2, 4 … max workers plus the physical-core and per-node counts: "
+                                    "speed-up, parallel efficiency, marginal gain and the SMT contribution. Same placement as "
+                                    "Native CPU throughput."),
+    # Native GPU compute (benchcore/native/gpubench.c). Graphics is measured in a browser, not here.
+    "gpu.compute": dict(title="GPU compute throughput (integer and FP32)", category="gpu", tool="gpubench", fn=t_gpu_compute, v=1,
+                        compare=["duration", "gpu_device"], est=lambda c: 2 * (c["duration"] + 3) + 5, advertised=True, since="2.7.0",
+                        desc="Fixed OpenCL kernels on one GPU: xorshift32 integer rounds and four FP32 multiply-add chains over "
+                             "2^20 work items, calibrated to about 150 ms per dispatch. Median over dispatches after warm-up, "
+                             "with the run-to-run variation; results are checked against the host. Compute only: no rendering."),
+    "gpu.memory": dict(title="GPU memory bandwidth and host transfers", category="gpu", tool="gpubench", fn=t_gpu_memory, v=1,
+                       compare=["duration", "gpu_device"], est=lambda c: 4 * max(1, c["duration"] / 2) + 10, advertised=True, since="2.7.0",
+                       desc="Triad and copy over three arrays in device memory (up to 128 MiB each), then host-to-device and "
+                            "device-to-host transfers of one array from pageable host memory; the data read back is verified. "
+                            "On a GPU that shares host memory these are system-memory figures."),
+    "gpu.sustained": dict(title="GPU sustained compute", category="gpu", tool="gpubench", fn=t_gpu_sustained, v=1,
+                          compare=["duration", "gpu_device"], est=lambda c: sustained_seconds(c) + 8, advertised=True, since="2.7.0",
+                          desc="The FP32 kernel run continuously for six times the sample duration (30 s to 5 min): throughput "
+                               "per window, and what the device still delivers at the end relative to the start. Shows thermal "
+                               "and power limiting. Temperatures are not recorded."),
     "cpu.int_single": dict(title="Integer, single thread", category="cpu", tool="sysbench", fn=t_cpu_int_single, v=1,
                            compare=["duration"], est=lambda c: c["duration"] + 1, desc="sysbench cpu, prime search to 20000, 1 thread."),
     "cpu.int_multi": dict(title="Integer, all threads", category="cpu", tool="sysbench", fn=t_cpu_int_multi, v=1,
@@ -1061,15 +1346,16 @@ TESTS = {
                         est=lambda c: 2 * (c["duration"] + 2 + c["storage_mb"] / 400), desc="fio 4 KiB QD1, one job (fixed): p50/p95/p99/p99.9 completion latency."),
 }
 
-_CORE = ["cpu.int_single", "cpu.int_multi", "cpu.scaling", "cpu.float", "cpu.compress", "cpu.crypto",
+_CORE = ["cpu.int_single", "cpu.int_multi", "cpu.scaling", "cpu.float", "cpu.compress", "cpu.crypto", "cpu.native",
          "mem.seq", "mem.rand", "mem.scaling", "mem.latency", "sto.seq", "sto.rand", "sto.mixed", "sto.latency"]
 BUILTIN_PROFILES = {
     "quick": ({"duration": 3, "storage_mb": 256, "mem_mb": 128,
-               "tests": ["cpu.int_single", "cpu.int_multi", "mem.seq", "mem.latency", "sto.rand"]},
+               "tests": ["cpu.int_single", "cpu.int_multi", "cpu.native", "mem.seq", "mem.latency", "sto.rand"]},
               "Fast smoke profile (~1 minute)."),
     "standard": ({"duration": 6, "storage_mb": 1024, "mem_mb": 256, "tests": _CORE + ["mem.stream"]},
                  "Full core catalogue plus sustained DRAM bandwidth, balanced durations."),
-    "thorough": ({"duration": 15, "storage_mb": 2048, "mem_mb": 512, "tests": [t for t in TESTS if not t.startswith("mac.")]},
+    "thorough": ({"duration": 15, "storage_mb": 2048, "mem_mb": 512,
+                  "tests": [t for t in TESTS if not t.startswith(("mac.", "gpu."))]},
                  "Every test including NUMA and bandwidth scaling, longer samples for stable numbers."),
     "macos-bounded": ({"duration": 2, "storage_mb": 64, "mem_mb": 256, "repeats": 3, "max_threads": 2,
                         "tests": ["mac.cpu.native", "mac.compress.native", "mac.crypto.native", "mem.stream",
@@ -1083,31 +1369,81 @@ BUILTIN_PROFILES = {
                             "tests": ["mem.stream", "mem.stream_scaling", "mem.latency"]},
                            "Sustained DRAM bandwidth and latency for memory configuration decisions: cache-proof working "
                            "set, pinned threads, 5 independent trials with spread. Set max_threads, stream_mb and repeats as needed."),
+    "gpu-compute": ({"duration": 5, "storage_mb": 256, "mem_mb": 512, "tests": [t for t in TESTS if t.startswith("gpu.")]},
+                    "Native GPU compute through OpenCL: throughput, device memory and transfers, and a sustained run. The "
+                    "host's policy must allow the gpu category. Rendering is measured from a browser on the GPU page."),
     "storage-only": ({"duration": 10, "storage_mb": 1024, "mem_mb": 128, "tests": [t for t in TESTS if t.startswith("sto.")]},
                      "Storage tests only (disposable scratch files)."),
 }
-CATALOGUE_VERSION = 4
+CATALOGUE_VERSION = 6
+
+# ---------------------------------------------------------------- browser rendering tests (never run by an agent)
+# Measured by the BenchLab page itself in the browser of the device being judged, and stored as a run with
+# source "browser" (benchlab/browserbench.py). They are in this registry so results, comparison and export know their
+# titles, workload versions and comparability keys. They have no fn: validate_config refuses them and no platform offers
+# them, so a job can never carry one. Rendering here, compute in the gpu.* tests: the two are not combined.
+WEBBENCH_VERSION = "benchlab-web 1"
+_WEB = dict(category="browser", tool="browser", fn=None, v=1, compare=["duration", "power_preference"], browser=True)
+BROWSER_TESTS = {
+    "web.render.pacing": dict(_WEB, title="Frame pacing (on-screen WebGL2)", est=lambda c: c["duration"] + 14,
+                              desc="A fixed dashboard-like scene drawn on screen with requestAnimationFrame: detected refresh "
+                                   "rate, frame-interval percentiles and late frames, then a load ladder to find the largest "
+                                   "scene still drawn at the refresh rate. The display's refresh rate caps the frame rate, so "
+                                   "this measures smoothness, not throughput."),
+    "web.render.throughput": dict(_WEB, title="Rendering throughput (off-screen WebGL2)", est=lambda c: 3 * (c["duration"] + 2),
+                                  desc="Unthrottled rendering into a 1920x1080 off-screen target, each batch completed with a "
+                                       "one-pixel read-back: blended fill rate, small-triangle geometry rate and the dashboard "
+                                       "scene's frame rate. Median over batches after warm-up."),
+    "web.render.sustained": dict(_WEB, title="Sustained rendering (off-screen WebGL2)", est=lambda c: 62,
+                                 desc="The fill-rate workload run continuously for 60 s: throughput per two-second window and "
+                                      "what is still delivered at the end relative to the start."),
+    "web.canvas2d": dict(_WEB, title="Canvas 2D chart drawing", est=lambda c: c["duration"] + 2,
+                         desc="A fixed chart scene (polylines, filled areas, grid and text) drawn with the Canvas 2D API at "
+                              "1280x720, each frame completed with a one-pixel read-back. What chart libraries and many "
+                              "dashboards actually use."),
+    "web.transfer": dict(_WEB, title="Texture upload and read-back (WebGL2)", est=lambda c: c["duration"] + 2,
+                         desc="Upload of a 2048x2048 RGBA texture from page memory and read-back of the same 2048x2048 frame, in MB/s; "
+                              "the pixels read back are checked."),
+    "web.gpu.compute": dict(_WEB, title="WebGPU compute throughput", est=lambda c: 2 * (c["duration"] + 2),
+                            desc="The native GPU test's integer and FP32 kernels as WebGPU compute shaders over 2^20 items; "
+                                 "results are checked. Skipped where the browser has no WebGPU. Not interchangeable with the "
+                                 "native OpenCL figures: the shader compiler and driver path differ."),
+    "web.gpu.memory": dict(_WEB, title="WebGPU buffer copy and transfers", est=lambda c: c["duration"] + 3,
+                           desc="Buffer-to-buffer copy on the device, upload with writeBuffer and read-back through a mapped "
+                                "buffer, 64 MiB each, in MB/s. Skipped where the browser has no WebGPU."),
+}
+TESTS.update(BROWSER_TESTS)
 
 
 def estimate_seconds(cfg):
     return int(sum(TESTS[t]["est"](cfg) for t in cfg["tests"]))
 
 
+def agent_tests():
+    """The tests an agent can be asked to run, in catalogue order (everything except the browser tests)."""
+    return [k for k, v in TESTS.items() if not v.get("browser")]
+
+
 def catalogue():
     return [{"id": k, "title": v["title"], "category": v["category"], "tool": v["tool"], "description": v["desc"],
-             "v": v["v"], "compare": v["compare"], "needs": v.get("needs"),
+             "browser": bool(v.get("browser")),
+             "v": v["v"], "compare": v["compare"], "needs": v.get("needs"), "advertised": bool(v.get("advertised")),
+             "since": v.get("since", "2.6.0") if v.get("advertised") else None,
              "platforms": [p for p in PLATFORMS if k in platform_test_ids(p)]}
             for k, v in TESTS.items()]
 
 
 # Platforms each test runs on. Tests whose tool has no build for a platform are refused by the server and reported as
-# skipped by the agent there, never emulated with another tool under the same id. The Windows agent (phase 1) ships only
-# the native memory helpers.
+# skipped by the agent there, never emulated with another tool under the same id. The Windows agent ships the native
+# memory helpers and, from 2.6.0, the portable native CPU kernels (cpubench); sysbench, stress-ng, openssl and fio have no
+# Windows build.
 PLATFORMS = ("linux", "windows", "macos")
 PLATFORM = "windows" if os.name == "nt" else "macos" if __import__("sys").platform == "darwin" else "linux"
 MACOS_TEST_IDS = ("mac.cpu.native", "mem.stream", "mem.stream_scaling", "mem.latency", "mac.compress.native",
-                  "mac.crypto.native", "mac.storage.native", "mac.compress.7zip")
-WINDOWS_TEST_IDS = ("mem.stream", "mem.stream_scaling", "mem.latency")
+                  "mac.crypto.native", "mac.storage.native", "mac.compress.7zip", "cpu.native", "cpu.native_scaling",
+                  "gpu.compute", "gpu.memory", "gpu.sustained")
+WINDOWS_TEST_IDS = ("cpu.native", "cpu.native_scaling", "mem.stream", "mem.stream_scaling", "mem.latency",
+                    "gpu.compute", "gpu.memory", "gpu.sustained")
 
 
 def platform_test_ids(platform):
@@ -1116,7 +1452,44 @@ def platform_test_ids(platform):
         return list(MACOS_TEST_IDS)
     if platform == "windows":
         return list(WINDOWS_TEST_IDS)
-    return [k for k in TESTS if not k.startswith("mac.")]
+    return [k for k, v in TESTS.items() if not k.startswith("mac.") and not v.get("browser")]
+
+
+def advertised_tests(bin_dir=None):
+    """What this agent reports to the server as runnable here (sent with the policy on enrolment and every poll): the
+    platform's tests, less any whose shipped native helper is missing (e.g. x86-64 helpers removed on an aarch64 host)."""
+    from .runner import NATIVE_TOOLS
+    out = []
+    for t in platform_test_ids(PLATFORM):
+        tool = TESTS[t]["tool"]
+        if bin_dir and tool in NATIVE_TOOLS:
+            try:
+                tool_path(tool, bin_dir)
+            except (ToolError, Skipped):
+                continue
+        out.append(t)
+    return out
+
+
+def host_tests(platform, advertised=None):
+    """(runnable, unavailable) for a host: runnable test IDs in catalogue order, and {test_id: reason} for every other
+    catalogue test. `advertised` is the list the agent reported; an agent that reports none (2.5.0 and earlier) is
+    offered only tests every such agent ships, so new tests are never dispatched by guessing from a version number."""
+    offered = set(platform_test_ids(platform))
+    adv = set(advertised) if isinstance(advertised, (list, tuple)) else None
+    ok, why = [], {}
+    for k, v in TESTS.items():
+        if v.get("browser"):
+            continue                    # measured from a browser; neither runnable nor "unavailable" on an agent
+        if k not in offered:
+            why[k] = f"not available on {platform}"
+        elif adv is not None and k not in adv:
+            why[k] = "not offered by this host's agent version"
+        elif adv is None and v.get("advertised"):
+            why[k] = f"needs agent {v.get('since', '2.6.0')} or later"
+        else:
+            ok.append(k)
+    return ok, why
 
 
 def supported(test_id, platform=PLATFORM):

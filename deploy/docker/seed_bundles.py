@@ -1,8 +1,8 @@
 """Copy the agent bundles built into the image into BENCHLAB_BUNDLE_DIR (the data volume).
 
-Bundle files are content-addressed by version and commit, so existing files are never overwritten. A manifest is only
-replaced when the image carries a different bundle than the volume currently publishes, and always atomically after its
-bundle file is in place and verified. Bundles the operator added (for example a macOS bundle under macos/) are left
+Bundle filenames include version and commit, but a rebuild can produce different bytes under the same name. A manifest
+is only replaced after its bundle file is in place and verified. Existing files with a different checksum are replaced
+atomically before the manifest is published. Bundles the operator added (for example a macOS bundle under macos/) are left
 alone unless the image carries one too. Older bundle files are kept so the UI can still identify older agents.
 """
 import hashlib
@@ -39,7 +39,7 @@ def seed_one(sub, name):
         raise SystemExit(f"seed: {src_b} does not match its manifest checksum")
     dst_dir.mkdir(parents=True, exist_ok=True)
     dst_b, dst_m = dst_dir / fname, dst_dir / name
-    if not dst_b.exists():
+    if not dst_b.is_file() or sha256(dst_b) != m["sha256"]:
         tmp = dst_dir / f".{fname}.part"
         shutil.copyfile(src_b, tmp)
         os.replace(tmp, dst_b)

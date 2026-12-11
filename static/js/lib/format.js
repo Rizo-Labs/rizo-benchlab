@@ -15,10 +15,10 @@ export function signedPct(v, d = 1) { if (!finite(v)) return "—"; const s = NF
 export function metricValue(v, unit) {
   if (!finite(v)) return "—";
   if (unit === "%") return num(v, 1);
-  if (unit === "threads" || unit === "IOPS") return int(v);
+  if (unit === "threads" || unit === "IOPS" || unit === "quads" || unit === "redraws") return int(v);
   return num(v);
 }
-export const UNIT_LABEL = {"events/s": "events/s", "MiB/s": "MiB/s", "MB/s": "MB/s", IOPS: "IOPS", "µs": "µs", ns: "ns", ms: "ms", "%": "%", threads: "threads", "bogo-ops/s": "bogo-ops/s"};
+export const UNIT_LABEL = {"events/s": "events/s", "MiB/s": "MiB/s", "MB/s": "MB/s", IOPS: "IOPS", "µs": "µs", ns: "ns", ms: "ms", "%": "%", threads: "threads", "bogo-ops/s": "bogo-ops/s", "ops/s": "ops/s", "FLOP/s": "FLOP/s", "×": "×"};
 
 /* Procurement currency (ISO 4217), set from the server's settings; amounts are shown as entered, never converted. */
 let CURRENCY = "GBP";

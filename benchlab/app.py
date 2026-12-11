@@ -15,8 +15,24 @@ from pydantic import BaseModel, Field
 
 from benchcore import benchmarks
 
-from . import __version__, agents, analysis, auth, config, db, hosts, memassess, power, scheduler, value
+from . import __version__, agents, analysis, auth, browserbench, config, db, hosts, memassess, power, scheduler, value
 from .scheduler import ACTIVE, PENDING, TERMINAL
+
+
+def ui_build():
+    """Fingerprint of the files the browser loads. A single-page app keeps the scripts it booted with until it reloads, so
+    the UI compares this value across polls and asks for a reload after a deploy. Version numbers alone miss deploys that
+    change the UI without a version bump."""
+    import hashlib
+    h = hashlib.sha256()
+    for p in sorted(config.STATIC_DIR.rglob("*")):
+        if p.is_file():
+            st = p.stat()
+            h.update(f"{p.relative_to(config.STATIC_DIR)}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
+    return f"{__version__}+{h.hexdigest()[:12]}"
+
+
+UI_BUILD = ui_build()
 
 
 def seed_profiles():
@@ -177,8 +193,10 @@ def api_inventory(host_id: int | None = None, user=Depends(auth.require_user)):
 def api_benchmarks(user=Depends(auth.require_user)):
     caps = [scheduler.host_limits(h)["max_workers"] for h in db.query("SELECT * FROM hosts WHERE uid IS NOT NULL AND removed IS NULL")]
     top = max([c for c in caps if c] or [1])
-    return {"tests": benchmarks.catalogue(), "limits": benchmarks.LIMITS | {"max_threads": [1, top]},
-            "catalogue_version": benchmarks.CATALOGUE_VERSION}
+    cat = benchmarks.catalogue()
+    return {"tests": [t for t in cat if not t["browser"]], "browser_tests": [t for t in cat if t["browser"]],
+            "limits": benchmarks.LIMITS | {"max_threads": [1, top]}, "catalogue_version": benchmarks.CATALOGUE_VERSION,
+            "browser_version": benchmarks.WEBBENCH_VERSION}
 
 
 # ------------------------------------------------------------------ profiles
@@ -293,6 +311,7 @@ class RunBody(BaseModel):
     confirm_saturation: bool = False
     confirm_production: bool = False
     thread_preset: str | None = Field(default=None, pattern="^(single|physical|logical|max)$")
+    skip_unavailable: bool = False
 
 
 def _targets(host_ids, group):
@@ -315,14 +334,15 @@ def api_create_run(body: RunBody, user=Depends(auth.require_user)):
         cid, rids = scheduler.create_campaign(ids, body.profile, cfg, label=body.label, mode=body.mode,
                                               max_parallel=body.max_parallel, confirm_saturation=body.confirm_saturation,
                                               actor=user["username"], thread_preset=body.thread_preset,
-                                              confirm_production=body.confirm_production)
+                                              confirm_production=body.confirm_production,
+                                              skip_unavailable=body.skip_unavailable)
     except OverflowError as e:
         raise HTTPException(429, str(e))
     except ValueError as e:
         raise HTTPException(422, str(e))
     db.audit(user["username"], "runs.create", cid, {"runs": rids, "profile": body.profile, "mode": body.mode,
                                                     "saturation": body.confirm_saturation, "production": body.confirm_production,
-                                                    "thread_preset": body.thread_preset})
+                                                    "thread_preset": body.thread_preset, "skip_unavailable": body.skip_unavailable})
     return {"id": rids[0], "ids": rids, "campaign_id": cid}
 
 
@@ -350,6 +370,22 @@ def api_run(rid: int, user=Depends(auth.require_user)):
     full = analysis.load_run(rid)
     out["assessment"] = memassess.assess(full) if full else None
     return out
+
+
+class BrowserRunBody(BaseModel):
+    host_id: int | None = None
+    device_name: str | None = Field(default=None, max_length=60)
+    label: str = Field(default="", max_length=80)
+    duration: int = Field(ge=1, le=60)
+    power_preference: str = Field(default="default", max_length=20)
+    env: dict = Field(default_factory=dict)
+    tests: list[dict] = Field(max_length=16)
+
+
+@app.post("/api/browser-runs")
+def api_browser_run(body: BrowserRunBody, user=Depends(auth.require_user)):
+    """Store rendering results measured by the GPU page in this user's browser (benchlab/browserbench.py)."""
+    return browserbench.store(body.model_dump(), user["username"])
 
 
 @app.post("/api/runs/{rid}/cancel")
@@ -536,7 +572,7 @@ def api_activity(user=Depends(auth.require_user)):
     now = time.time()
     hs = db.query("SELECT * FROM hosts WHERE removed IS NULL AND uid IS NOT NULL")
     online = sum(1 for h in hs if scheduler.host_state(h, now) in ("idle", "busy"))
-    return {"server_time": now, "running": [r for r in rows if r["status"] in ACTIVE],
+    return {"server_time": now, "ui": UI_BUILD, "running": [r for r in rows if r["status"] in ACTIVE],
             "queued": [r for r in rows if r["status"] == "queued"], "latest_terminal": last,
             "total_runs": db.one("SELECT COUNT(*) n FROM runs")["n"], "hosts_online": online, "hosts_total": len(hs)}
 
@@ -548,6 +584,7 @@ class EstimateBody(BaseModel):
     confirm_saturation: bool = False
     confirm_production: bool = False
     thread_preset: str | None = Field(default=None, pattern="^(single|physical|logical|max)$")
+    skip_unavailable: bool = False
 
 
 @app.post("/api/estimate")
@@ -566,7 +603,8 @@ def api_estimate(body: EstimateBody, user=Depends(auth.require_user)):
         lim = scheduler.host_limits(h)
         entry = {"host_id": hid, "name": h["display_name"] or h["name"], "state": scheduler.host_state(h), "limits": lim}
         try:
-            cfg = scheduler.validate_for_host(body.config, h, body.confirm_saturation, body.thread_preset, body.confirm_production)
+            cfg = scheduler.validate_for_host(body.config, h, body.confirm_saturation, body.thread_preset, body.confirm_production,
+                                              body.skip_unavailable)
             has_sto = any(benchmarks.TESTS[t]["category"] == "storage" for t in cfg["tests"])
             entry.update(ok=True, config=cfg, total_s=benchmarks.estimate_seconds(cfg),
                          saturating=benchmarks.is_saturating(cfg, lim["logical_cpus"]),

@@ -38,7 +38,8 @@ def test_storage_parameters_validated_and_defaults_unchanged():
 def test_agent_limits_by_generation():
     assert "repeats" not in b.agent_limits((2, 0, 0))
     assert "sto_qd" not in b.agent_limits((2, 3, 0)) and b.agent_limits((2, 3, 0))["storage_mb"] == (64, 8192)
-    assert b.agent_limits((2, 4, 0)) is b.LIMITS
+    assert "sto_qd" in b.agent_limits((2, 4, 0)) and "gpu_device" not in b.agent_limits((2, 6, 1))   # GPU device: 2.7.0
+    assert b.agent_limits((2, 7, 0)) is b.LIMITS
 
 
 # ---------------------------------------------------------------- policy migration

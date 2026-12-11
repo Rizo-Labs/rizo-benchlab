@@ -1,7 +1,7 @@
 // CPU scaling: throughput, speed-up and parallel efficiency against thread count for one or more runs, each against
 // its own measured 1-thread point. The ideal line is arithmetic (1-thread × n), drawn dashed and never mistaken for data.
 import {html, join, setHTML, $} from "../lib/dom.js";
-import {metricValue, num, pct, plural, int} from "../lib/format.js";
+import {compact, metricValue, num, pct, plural, int} from "../lib/format.js";
 import {testOf} from "../lib/metrics.js";
 import {icon} from "../ui/icons.js";
 import {empty, skeleton, seg, bindSeg} from "../ui/components.js";
@@ -9,19 +9,35 @@ import {makeChart, chartCard, bindChartCard, legend, bindLegend, axisNum, REF, G
 import {analysisHead, eligible, initialIds, runSelector, diffWarnings, ColorSlots} from "./analysis-common.js";
 
 const MODES = [{value: "throughput", label: "Throughput"}, {value: "speedup", label: "Speed-up"}, {value: "efficiency", label: "Efficiency"}];
+// Two different workloads, never mixed on one chart: sysbench (Linux) and the native integer kernel (Linux, Windows, macOS).
+const SOURCES = {
+  sysbench: {test: "cpu.scaling", unit: "events/s", short: "ev/s", tool: "sysbench", rate: q => q.eps, label: "sysbench",
+    sub: "How throughput grows as worker threads are added (sysbench cpu, prime 20000).", sample: "sysbench sample"},
+  native: {test: "cpu.native_scaling", unit: "ops/s", short: "ops/s", tool: "cpubench", rate: q => q.ops, label: "Native",
+    sub: "How throughput grows as workers are added (native xorshift64 integer kernel; pinned one per core first, sockets alternating, SMT siblings last; macOS scheduler-managed).", sample: "native kernel sample"},
+};
 
 export default {
   title: "CPU scaling",
   async mount(root, params, ctx) {
     setHTML(root, skeleton());
     const runs = await ctx.api("/runs?limit=500");
-    const pool = eligible(runs, ["cpu.scaling"]);
+    const pools = {sysbench: eligible(runs, ["cpu.scaling"]), native: eligible(runs, ["cpu.native_scaling"])};
+    const want = (params || "").split(",").map(Number).filter(Boolean);
+    const srcKey = (params || "").startsWith("native") || (!pools.sysbench.length && pools.native.length)
+      || (want.length && want.every(id => pools.native.some(r => r.id === id)) && !want.some(id => pools.sysbench.some(r => r.id === id)))
+      || (pools.native[0] && pools.sysbench[0] && !want.length && pools.native[0].id > pools.sysbench[0].id) ? "native" : "sysbench";
+    const SRC = SOURCES[srcKey];
+    const pool = pools[srcKey];
     const slots = new ColorSlots();
-    const st = {ids: initialIds(params, pool, ["max_threads"]), mode: "throughput", ideal: true, details: new Map()};
+    const st = {ids: initialIds((params || "").replace(/^native:?/, ""), pool, ["max_threads"]), mode: "throughput", ideal: true, details: new Map()};
     slots.keep(st.ids);
+    const other = srcKey === "native" ? "sysbench" : "native";
+    const switcher = pools[other].length ? html`<a class="btn ghost sm" href="#/cpu/${other === "native" ? "native" : ""}">${icon("scaling")}Show ${SOURCES[other].label} scaling (${pools[other].length} runs)</a>` : "";
 
     setHTML(root, html`<div class="page analysis cpu">
-      ${analysisHead("cpu", {title: "CPU scaling", sub: "How throughput grows as worker threads are added (sysbench cpu, prime 20000). Speed-up and efficiency are relative to each run’s own measured 1-thread point."})}
+      ${analysisHead("cpu", {title: `CPU scaling · ${SRC.label}`, sub: `${SRC.sub} Speed-up and efficiency are relative to each run’s own measured 1-worker point.`})}
+      ${switcher ? html`<div class="toolbar">${switcher}</div>` : ""}
       <div id="sel"></div><div id="warn"></div><div id="body"></div></div>`);
     if (!pool.length) {
       setHTML($("#body", root), empty({glyph: "scaling", title: "No scaling data yet", body: "The CPU scaling test is part of the standard, thorough and cpu-only profiles. It measures throughput at 1, 2, 4 … up to the maximum thread count.",
@@ -29,7 +45,7 @@ export default {
       return;
     }
     const selector = runSelector($("#sel", root), {pool, slots, getIds: () => st.ids, describe: r => `${r.config.max_threads} threads · ${r.config.duration} s`,
-      onChange: ids => { st.ids = ids; slots.keep(ids); history.replaceState(null, "", `#/cpu/${ids.join(",")}`); load(); }});
+      onChange: ids => { st.ids = ids; slots.keep(ids); history.replaceState(null, "", `#/cpu/${srcKey === "native" ? "native:" : ""}${ids.join(",")}`); load(); }});
 
     const load = async () => {
       selector.paint();
@@ -44,20 +60,22 @@ export default {
 
     const render = () => {
       const sel = st.ids.map(id => st.details.get(id)).filter(Boolean);
-      const data = sel.map(r => ({r, c: slots.get(r.id), p: testOf(r, "cpu.scaling")?.series?.scaling?.points || []})).filter(x => x.p.length);
-      setHTML($("#warn", root), diffWarnings(sel, {keys: ["max_threads", "duration"], tools: ["sysbench"], slots}));
+      const data = sel.map(r => ({r, c: slots.get(r.id), p: (testOf(r, SRC.test)?.series?.scaling?.points || []).map(q => ({...q, eps: SRC.rate(q)}))})).filter(x => x.p.length);
+      setHTML($("#warn", root), diffWarnings(sel, {keys: ["max_threads", "duration"], tools: [SRC.tool], slots}));
       const maxX = Math.max(...data.flatMap(d => d.p.map(q => q.x)));
       const summary = data.map(d => {
         const one = d.p.find(q => q.x === 1), peak = d.p.reduce((a, q) => q.eps > a.eps ? q : a, d.p[0]), last = d.p[d.p.length - 1];
         const knee = d.p.find(q => q.efficiency < 90);
         return {...d, one, peak, last, knee};
       });
+      // native ops/s run to ten digits: compact in the KPI card (exact value on hover), full in the table
+      const kpi = v => html`<b class="mono" title="${metricValue(v, SRC.unit)} ${SRC.short}">${v >= 1e7 ? compact(v) : metricValue(v, SRC.unit)}</b>`;
       setHTML($("#body", root), html`
         <section class="scale-kpis reveal">${join(summary, s => html`<div class="panel sk" style="--c:${s.c}">
           <div class="sk-head"><span class="swatch" style="--c:${s.c}"></span><b class="mono">#${s.r.id}</b><span class="ink-3 truncate">${s.r.label || s.r.profile}</span></div>
           <div class="sk-grid">
-            <div><span class="eyebrow">1 thread</span><b class="mono">${s.one ? metricValue(s.one.eps, "events/s") : "—"}</b><span class="unit">ev/s</span></div>
-            <div><span class="eyebrow">Peak</span><b class="mono">${metricValue(s.peak.eps, "events/s")}</b><span class="unit">ev/s @ ${s.peak.x}T</span></div>
+            <div><span class="eyebrow">1 thread</span>${s.one ? kpi(s.one.eps) : html`<b class="mono">—</b>`}<span class="unit">${SRC.short}</span></div>
+            <div><span class="eyebrow">Peak</span>${kpi(s.peak.eps)}<span class="unit">${SRC.short} @ ${s.peak.x}T</span></div>
             <div><span class="eyebrow">Speed-up @ ${s.last.x}T</span><b class="mono">${num(s.last.speedup, 2)}×</b><span class="unit">of ${s.last.x}× ideal</span></div>
             <div><span class="eyebrow">Efficiency @ ${s.last.x}T</span><b class="mono">${pct(s.last.efficiency, 0)}</b><span class="unit">${s.knee ? `below 90% from ${s.knee.x}T` : "≥ 90% throughout"}</span></div>
           </div></div>`)}</section>
@@ -69,13 +87,13 @@ export default {
           <div id="marg-chart"></div>
         </div>
         <section class="panel" style="margin-top:var(--sp-5)"><div class="panel-head"><div class="grow"><h3>Diminishing returns</h3>
-          <div class="meta">Marginal gain = extra events/s per added thread, as a share of the run’s own 1-thread throughput. 100% means each new thread adds as much as the first.</div></div></div>
+          <div class="meta">Marginal gain = extra ${SRC.unit} per added worker, as a share of the run’s own 1-thread throughput. 100% means each new thread adds as much as the first.</div></div></div>
           <div class="table-wrap"><table class="table dense dr-table"><thead><tr><th>Threads</th>${join(summary, s => html`<th class="num" colspan="4"><span class="swatch" style="--c:${s.c}"></span> <span class="mono">#${s.r.id}</span></th>`)}</tr>
-            <tr class="sub-head"><th></th>${join(summary, () => html`<th class="num">events/s</th><th class="num">speed-up</th><th class="num">efficiency</th><th class="num">marginal</th>`)}</tr></thead>
+            <tr class="sub-head"><th></th>${join(summary, () => html`<th class="num">${SRC.unit}</th><th class="num">speed-up</th><th class="num">efficiency</th><th class="num">marginal</th>`)}</tr></thead>
             <tbody>${join(threadsOf(data), x => html`<tr><td class="mono">${x}</td>${join(summary, s => { const i = s.p.findIndex(q => q.x === x), q = s.p[i]; if (!q) return html`<td class="num ink-4" colspan="4">not measured</td>`;
               const m = marginal(s.p, i);
-              return html`<td class="num mono">${metricValue(q.eps, "events/s")}</td><td class="num mono">${num(q.speedup, 2)}×</td><td class="num mono${q.efficiency < 75 ? " crit-ink" : q.efficiency < 90 ? " warn-ink" : ""}">${pct(q.efficiency, 1)}</td><td class="num mono">${m == null ? "—" : pct(m, 0)}</td>`; })}</tr>`)}</tbody></table></div>
-          <div class="panel-foot xsmall ink-3">${icon("info")} Each point is one ${sel[0]?.config.duration ?? "—"} s sysbench sample${new Set(sel.map(r => r.config.duration)).size > 1 ? " (durations differ between runs)" : ""}. ${sel.map(r => r.config.max_threads).every(v => v === sel[0].config.max_threads) ? `${sel[0].config.max_threads} logical CPUs were visible to the guest.` : "Runs used different maximum thread counts."} The page reports what was measured; it does not attribute efficiency loss to a cause (SMT sharing, host contention and turbo behaviour can all contribute).</div></section>`);
+              return html`<td class="num mono">${metricValue(q.eps, SRC.unit)}${q.smt_shared_cores ? html` <span class="tag" title="${q.smt_shared_cores} cores ran two workers (SMT siblings)">SMT</span>` : ""}</td><td class="num mono">${num(q.speedup, 2)}×</td><td class="num mono${q.efficiency < 75 ? " crit-ink" : q.efficiency < 90 ? " warn-ink" : ""}">${pct(q.efficiency, 1)}</td><td class="num mono">${m == null ? "—" : pct(m, 0)}</td>`; })}</tr>`)}</tbody></table></div>
+          <div class="panel-foot xsmall ink-3">${icon("info")} Each point is one ${sel[0]?.config.duration ?? "—"} s ${SRC.sample}${new Set(sel.map(r => r.config.duration)).size > 1 ? " (durations differ between runs)" : ""}. ${sel.map(r => r.config.max_threads).every(v => v === sel[0].config.max_threads) ? `${sel[0].config.max_threads} logical CPUs were visible to the guest.` : "Runs used different maximum thread counts."} The page reports what was measured; it does not attribute efficiency loss to a cause (SMT sharing, host contention and turbo behaviour can all contribute).</div></section>`);
       bindSeg(root, "mode", v => { st.mode = v; paintMain(data); });
       $("#ideal", root).addEventListener("change", e => { st.ideal = e.target.checked; paintMain(data); });
       paintMain(data); paintMarginal(data);
@@ -86,7 +104,7 @@ export default {
       const box = $("#main-chart", root);
       mainChart?.destroy();
       const yOf = {throughput: q => q.eps, speedup: q => q.speedup, efficiency: q => q.efficiency}[st.mode];
-      const unit = {throughput: "events/s", speedup: "×", efficiency: "%"}[st.mode];
+      const unit = {throughput: SRC.unit, speedup: "×", efficiency: "%"}[st.mode];
       const maxX = Math.max(...data.flatMap(d => d.p.map(q => q.x)));
       const ds = data.map(d => ({label: `#${d.r.id}`, key: d.r.id, borderColor: d.c, backgroundColor: d.c, data: d.p.map(q => ({x: q.x, y: yOf(q)}))}));
       const ideal = [];
@@ -98,7 +116,7 @@ export default {
       const items = ds.map((d, i) => ({label: d.label, color: d.borderColor, line: true, index: i}));
       if (ideal.length) items.push({label: st.mode === "throughput" ? "Ideal (1-thread × n)" : ideal[0].label, color: REF, line: true, dash: true, index: ds.length});
       setHTML(box, chartCard({id: "scale-main", height: "tall", title: {throughput: "Throughput vs threads", speedup: "Speed-up vs threads", efficiency: "Parallel efficiency vs threads"}[st.mode],
-        meta: {throughput: "events per second, all workers", speedup: "throughput ÷ 1-thread throughput (same run)", efficiency: "speed-up ÷ thread count"}[st.mode],
+        meta: {throughput: `${SRC.unit}, all workers`, speedup: "throughput ÷ 1-thread throughput (same run)", efficiency: "speed-up ÷ thread count"}[st.mode],
         legendHtml: legend(items, {toggle: true})}));
       // ideal datasets for throughput share one legend entry: toggle them together
       const chart = makeChart($("#scale-main", root), {type: "line", aria: `${MODES.find(m => m.value === st.mode).label} against thread count for ${data.length} runs`,
@@ -107,8 +125,8 @@ export default {
           y: {beginAtZero: st.mode !== "efficiency", min: st.mode === "efficiency" ? Math.max(0, Math.floor(Math.min(...data.flatMap(d => d.p.map(q => q.efficiency))) / 10) * 10 - 10) : undefined,
             max: st.mode === "efficiency" ? 105 : undefined, title: {display: true, text: unit === "×" ? "speed-up (×)" : unit}, ticks: {callback: v => st.mode === "throughput" ? axisNum(v) : st.mode === "speedup" ? `${num(v, v % 1 ? 1 : 0)}×` : `${v}%`}}},
           plugins: {bl: {title: items => `${items[0].parsed.x} threads`, skip: dp => dp.dataset.ideal,
-            value: dp => st.mode === "throughput" ? metricValue(dp.parsed.y, "events/s") : st.mode === "speedup" ? `${num(dp.parsed.y, 2)}×` : pct(dp.parsed.y, 1),
-            label: dp => `${dp.dataset.label}${st.mode === "throughput" ? " events/s" : ""}`,
+            value: dp => st.mode === "throughput" ? metricValue(dp.parsed.y, SRC.unit) : st.mode === "speedup" ? `${num(dp.parsed.y, 2)}×` : pct(dp.parsed.y, 1),
+            label: dp => `${dp.dataset.label}${st.mode === "throughput" ? ` ${SRC.unit}` : ""}`,
             footer: items => { const x = items[0].parsed.x; return st.mode === "throughput" ? `Ideal at ${x} threads = 1-thread × ${x}` : st.mode === "speedup" ? `Ideal ${x}×` : "Ideal 100%"; }}}}}, ctx);
       mainChart = chart;
       box.onclick = e => {   // assigned (not added) so repeated repaints never stack handlers
@@ -120,7 +138,7 @@ export default {
         else chart.setDatasetVisibility(i, on_);
         chart.update();
       };
-      bindChartCard(box, "scale-main", () => chart, {xLabel: "Threads", unit: unit === "×" ? "speed-up ×" : unit, format: v => v == null ? "—" : st.mode === "throughput" ? metricValue(v, "events/s") : num(v, 2)});
+      bindChartCard(box, "scale-main", () => chart, {xLabel: "Threads", unit: unit === "×" ? "speed-up ×" : unit, format: v => v == null ? "—" : st.mode === "throughput" ? metricValue(v, SRC.unit) : num(v, 2)});
     };
 
     const paintMarginal = data => {

@@ -33,8 +33,8 @@ class PolicyRefused(Exception):
     """The local safety policy refuses this job or step. Never overridable by the central server."""
 
 
-ALLOWED_TOOLS = {"sysbench", "fio", "stress-ng", "openssl", "memlat", "membw", "numactl", "macbench", "7zz"}
-NATIVE_TOOLS = {"memlat", "membw", "macbench"}
+ALLOWED_TOOLS = {"sysbench", "fio", "stress-ng", "openssl", "memlat", "membw", "numactl", "macbench", "7zz", "cpubench", "gpubench"}
+NATIVE_TOOLS = {"memlat", "membw", "macbench", "cpubench", "gpubench"}
 SAFE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 WINDOWS = os.name == "nt"
 

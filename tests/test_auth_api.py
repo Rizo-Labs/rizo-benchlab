@@ -101,7 +101,7 @@ def test_healthz_for_reverse_proxy(client):
 
 def test_catalogue_profiles(authed):
     cat = authed.get("/api/benchmarks").json()
-    assert len(cat["tests"]) == 23 and {t["category"] for t in cat["tests"]} == {"cpu", "memory", "storage"}
+    assert len(cat["tests"]) == 28 and {t["category"] for t in cat["tests"]} == {"cpu", "memory", "storage", "gpu"}
     mem = {t["id"]: t for t in cat["tests"]}
     assert "cache" in mem["mem.seq"]["description"].lower() and "dram" in mem["mem.stream"]["title"].lower()
     ps = authed.get("/api/profiles").json()

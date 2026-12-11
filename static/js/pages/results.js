@@ -4,7 +4,7 @@ import {html, join, setHTML, on, $, $$, debounce, download, csv} from "../lib/do
 import {api} from "../lib/api.js";
 import {activity} from "../lib/store.js";
 import {metricValue, duration, when, ago, date, plural, fullWhen, num} from "../lib/format.js";
-import {CATS, HEADLINES, TERMINAL, ACTIVE, COMPLETE, STATUS_LABEL, PARAM_LABEL, fmtParam, valueOf, compat, delta, runDuration, testsDone} from "../lib/metrics.js";
+import {ALL_CATS as CATS, GPU_PARAM_LABEL, HEADLINES, TERMINAL, ACTIVE, COMPLETE, STATUS_LABEL, PARAM_LABEL, fmtParam, valueOf, compat, delta, runDuration, testsDone} from "../lib/metrics.js";
 import {localTransition, reduced} from "../lib/motion.js";
 import {icon} from "../ui/icons.js";
 import {status, pageHead, deltaTag, skeleton, empty, kv, bindSeg} from "../ui/components.js";
@@ -290,7 +290,8 @@ function detailHTML(r, runs) {
     <div class="dp-actions">
       ${active ? html`<a class="btn primary sm" href="#/runner/${r.id}">${icon("activity")}Watch live</a><button class="btn danger sm" data-cancel="${r.id}">${icon("stop")}Cancel</button>` : ""}
       ${!active && prevHost ? html`<a class="btn sm" href="#/compare/${prevHost.id},${r.id}">${icon("compare")}Compare with #${prevHost.id}</a>` : !active && prevAny ? html`<a class="btn sm" href="#/compare/${prevAny.id},${r.id}">${icon("compare")}Compare with #${prevAny.id}</a>` : ""}
-      ${!active ? html`<button class="btn sm" data-rerun>${icon("rerun")}Run again</button>` : ""}
+      ${!active && r.source !== "browser" ? html`<button class="btn sm" data-rerun>${icon("rerun")}Run again</button>` : ""}
+      ${r.source === "browser" ? html`<a class="btn sm" href="#/gpu">${icon("activity")}Measure again on the GPU page</a>` : ""}
       <a class="btn ghost sm" href="/api/runs/${r.id}" target="_blank" rel="noopener">${icon("external")}JSON</a>
       <span class="grow"></span>
       ${TERMINAL.includes(r.status) ? html`<button class="btn ghost danger sm" data-del="${r.id}">${icon("trash")}Delete</button>` : ""}</div>
@@ -307,14 +308,29 @@ function detailHTML(r, runs) {
       ${powerSection(r)}
       <details class="dp-cat" id="dp-method"><summary class="dp-cat-h">${icon("chev-right", "chev")}${icon("flask")}Method &amp; environment</summary>
         <div class="dp-env">
-          <div>${kv([["Profile", r.profile], ...Object.keys(PARAM_LABEL).map(k => [PARAM_LABEL[k], fmtParam(k, r.config[k])]), ["Host", r.host || "—"], ["Source", r.source || "local"],
+          <div>${kv([["Profile", r.profile], ...(r.source === "browser" ? [["Sample duration", `${r.config.duration} s`], ["GPU preference", r.config.power_preference || "default"]]
+              : Object.keys(PARAM_LABEL).map(k => [PARAM_LABEL[k], fmtParam(k, r.config[k])])),
+            ...(r.tests.some(t => t.category === "gpu") ? [[GPU_PARAM_LABEL.gpu_device, fmtParam("gpu_device", r.config.gpu_device)]] : []), ["Host", r.host || "—"], ["Source", r.source || "local"],
             ["Created", fullWhen(r.created)], ["Started", fullWhen(r.started)], ["Finished", fullWhen(r.finished)]])}</div>
           <div>${kv([...Object.entries(tv).map(([k, v]) => [k, html`<span class="mono xsmall">${v}</span>`]),
             r.env?.loadavg ? ["Load at start", html`<span class="mono">${r.env.loadavg.map(v => num(v, 2)).join(" · ")}</span>`, "1, 5 and 15 minute averages before the first test"] : null,
             r.env?.mem_available_kib ? ["Memory available", `${num(r.env.mem_available_kib / 1048576, 1)} GiB`] : null,
             r.env?.agent_version ? ["Agent", html`<span class="mono">${r.env.agent_version}</span>`] : null,
-            r.env?.benchlab_version ? ["BenchLab", r.env.benchlab_version] : null])}</div></div></details>
+            r.env?.benchlab_version ? ["BenchLab", r.env.benchlab_version] : null,
+            ...browserRows(r.env?.browser)])}</div></div></details>
     </div></article>`;
+}
+
+/** What a browser-measured run drew with: reported by the page, with the software verdict recomputed by the server. */
+function browserRows(b) {
+  if (!b) return [];
+  const gl = b.webgl || {}, wg = b.webgpu || {};
+  return [["Reported by", "the browser (not an agent)"], ["Browser", `${b.browser || "—"}${b.os ? ` on ${b.os}` : ""}`],
+    ["WebGL renderer", html`<span class="mono xsmall">${gl.renderer || "—"}</span>`, gl.masked ? "the browser hides the real renderer name" : ""],
+    ["WebGL", html`<span class="mono xsmall">${gl.version || "not available"}</span>`],
+    ["Rendering", b.software_rendering ? html`<span class="tag warn">software</span> ${b.software_reason}` : "hardware accelerated"],
+    ["WebGPU", wg.available ? html`<span class="mono xsmall">${[wg.vendor, wg.architecture, wg.device, wg.description].filter(Boolean).join(" · ") || "adapter"}</span>${wg.software ? html` <span class="tag warn">software</span>` : ""}` : (wg.reason || "not available")],
+    b.screen?.width ? ["Screen", `${b.screen.width}×${b.screen.height} at ${b.screen.dpr}×`] : null];
 }
 
 /** Power recorded for a run, each reading with its basis; wall-meter entry for completed runs. */
@@ -364,6 +380,21 @@ function memorySection(r) {
       <p class="xsmall ink-3">Recorded as an annotation of this run. It qualifies the results (theoretical peak, plausibility); it never changes them.</p></div></details>` : ""}</details>`;
 }
 
+// cpu.native (agent >= 2.6.1): one row per worker, so an imbalance can be traced to the CPUs (and nodes) it came from
+const SLOW = 0.9;
+function workersTable(t) {
+  const w = t.series?.workers?.points;
+  if (!w || w.length < 2) return "";
+  const med = k => { const v = w.map(p => p[k]).filter(Number.isFinite).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const mi = med("int_ops"), mf = med("fp_flops");
+  const slow = w.filter(p => p.int_ops < SLOW * mi || p.fp_flops < SLOW * mf).length;
+  const cell = (v, m, unit) => html`<td class="num mono${v < SLOW * m ? " warn-ink" : ""}">${metricValue(v, unit)}</td><td class="num mono${v < SLOW * m ? " warn-ink" : " ink-3"}">${num(v / m * 100, 0)} %</td>`;
+  return html`<details class="disclosure workers"><summary>${icon("chev-right", "chev")}Per-worker rates <span class="ink-3 xsmall">(${plural(w.length, "worker")}${slow ? `; ${slow} below ${SLOW * 100} % of the median` : ""})</span></summary>
+    <div class="d-body"><table class="table dense"><thead><tr><th class="num">Worker</th><th class="num">CPU</th><th class="num">Node</th><th class="num">Integer ops/s</th><th class="num">of median</th><th class="num">FP64 FLOP/s</th><th class="num">of median</th></tr></thead><tbody>
+      ${join(w, p => html`<tr><td class="num mono">${p.x}</td><td class="num mono">${p.cpu >= 0 ? p.cpu : "—"}</td><td class="num mono">${p.node >= 0 ? p.node : "—"}</td>${cell(p.int_ops, mi, "ops/s")}${cell(p.fp_flops, mf, "FLOP/s")}</tr>`)}</tbody></table>
+    <p class="xsmall ink-3">Each worker is timed on its own clock; the aggregate is the sum of these rates. Worker order is the placement order: one CPU per physical core first, nodes alternating, SMT siblings last.</p></div></details>`;
+}
+
 function testBlock(t, assessment) {
   const m = (t.metrics || []);
   const fl = (assessment?.flags || []).filter(f => f.test === t.test_id), cls = assessment?.classification?.[t.test_id];
@@ -375,11 +406,12 @@ function testBlock(t, assessment) {
       <span class="tb-top">${t.status === "done" ? join(top, x => html`<span class="tb-m"><b class="mono">${metricValue(x.value, x.unit)}</b> <span class="unit">${x.unit}</span></span>`) : ""}</span>
       ${status(t.status, {compact: true})}</summary>
     <div class="d-body">
-      ${t.error ? html`<div class="callout crit">${icon("alert")}<div class="mono xsmall">${t.error}</div></div>` : ""}
+      ${t.error ? html`<div class="callout ${t.status === "skipped" ? "info" : "crit"}">${icon(t.status === "skipped" ? "info" : "alert")}<div class="mono xsmall">${t.error}</div></div>` : ""}
       ${flagsHTML(fl)}
       ${(t.notes || []).length ? html`<ul class="plain xsmall ink-2">${join(t.notes, n => html`<li>${icon("info")} ${n}</li>`)}</ul>` : ""}
       ${m.length ? html`<table class="table dense metric-table"><thead><tr><th>Metric</th><th class="num">Value</th><th>Unit</th><th>Direction</th></tr></thead><tbody>
         ${join(m, x => html`<tr><td>${x.label}</td><td class="num mono">${metricValue(x.value, x.unit)}</td><td class="ink-3">${x.unit}</td><td class="xsmall ink-3">${x.hib ? html`${icon("arrow-up")}higher is better` : html`<span class="flip">${icon("arrow-up")}</span>lower is better`}</td></tr>`)}</tbody></table>` : ""}
+      ${workersTable(t)}
       <p class="xsmall ink-2 tb-desc">${t.description || ""}</p>
       <div class="tb-meta xsmall ink-3"><span>Tool <b class="ink-2">${t.tool}</b></span>${Object.entries(t.params || {}).map(([k, v]) => html`<span>${k.replace(/_/g, " ")} <b class="ink-2 mono">${typeof v === "object" ? JSON.stringify(v) : v}</b></span>`)}${took != null ? html`<span>Took <b class="ink-2 mono">${duration(took)}</b></span>` : ""}${t.est_s ? html`<span>Estimate <b class="ink-2 mono">${duration(t.est_s)}</b></span>` : ""}</div>
       ${(t.commands || []).length ? html`<div class="cmds"><div class="eyebrow">Recorded commands <span class="ink-4">(${t.commands.length})</span></div>${join(t.commands, c => html`<div class="code-row"><code class="code">${c}</code><button class="btn ghost icon sm" data-copy="${c}" aria-label="Copy command">${icon("copy")}</button></div>`)}</div>` : ""}

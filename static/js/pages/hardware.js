@@ -10,7 +10,7 @@ const PROV = [
   {k: "inferred", d: "Derived by BenchLab from other facts; the derivation is noted."},
   {k: "unavailable", d: "Not exposed to this system."},
 ];
-const SECTION_ICON = {System: "server", CPU: "cpu", Memory: "memory", Storage: "disk", "Power & temperature": "thermo"};
+const SECTION_ICON = {System: "server", CPU: "cpu", Memory: "memory", Storage: "disk", "Power & temperature": "thermo", GPU: "bolt"};
 
 export default {
   title: "Hardware",

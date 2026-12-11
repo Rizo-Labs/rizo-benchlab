@@ -5,7 +5,7 @@ import {html, join, setHTML, on, $, $$, debounce, el} from "../lib/dom.js";
 import {api, serverNow} from "../lib/api.js";
 import {getCatalogue, activity} from "../lib/store.js";
 import {metricValue, approxDuration, duration, clock, when, bytesGB, int, plural, mb} from "../lib/format.js";
-import {CATS, HEADLINES, delta, valueOf, compat, TERMINAL, ACTIVE} from "../lib/metrics.js";
+import {RUN_CATS as CATS, HEADLINES, delta, valueOf, compat, TERMINAL, ACTIVE} from "../lib/metrics.js";
 import {localTransition, flash, reduced} from "../lib/motion.js";
 import {icon} from "../ui/icons.js";
 import {status, pageHead, deltaTag, skeleton} from "../ui/components.js";
@@ -35,9 +35,14 @@ export default {
     if (preHost && hosts.some(h => h.id === preHost)) st.sel.add(preHost);
     else if (hosts.filter(h => RUNNABLE.includes(h.state)).length === 1) st.sel.add(hosts.find(h => RUNNABLE.includes(h.state)).id);
     const selHosts = () => hosts.filter(h => st.sel.has(h.id));
-    const testAvailable = test => selHosts().length
-      ? selHosts().every(h => h.limits?.tests?.includes(test.id) ?? !test.id.startsWith("mac."))
-      : !test.id.startsWith("mac.");
+    // A test is offered when at least one chosen host can run it. Tests a host cannot run (platform, agent version or
+    // its local policy) are never dropped silently: they are listed per host with the server's reason, and each run
+    // records them as skipped.
+    const runsOn = (h, id) => h.limits?.tests ? h.limits.tests.includes(id) : !id.startsWith("mac.");
+    const whyNot = (h, id) => h.limits?.unavailable?.[id] || `not available on ${h.platform || "this host"}`;
+    const testAvailable = test => selHosts().length ? selHosts().some(h => runsOn(h, test.id)) : !test.id.startsWith("mac.");
+    const skipsFor = h => st.cfg.tests.filter(id => byId[id] && !runsOn(h, id)).map(id => ({id, why: whyNot(h, id)}));
+    const nowhere = () => selHosts().length ? st.cfg.tests.filter(id => byId[id] && !selHosts().some(h => runsOn(h, id))) : [];
     // Worker ceiling: the smallest permitted maximum across the chosen hosts (the server re-validates per host).
     const ncpuOf = () => { const v = selHosts().map(h => h.limits?.max_workers || 1); return v.length ? Math.max(1, Math.min(...v)) : 1; };
     const pick = name => profiles.find(p => p.name === name);
@@ -54,7 +59,7 @@ export default {
       const want = st.threadsSet ? st.cfg.max_threads : (pick(st.profile)?.config?.max_threads || cap);
       st.cfg.max_threads = Math.max(1, Math.min(want, n));
     };
-    const fitTests = () => { st.cfg.tests = st.cfg.tests.filter(id => byId[id] && testAvailable(byId[id])); };
+    const fitTests = () => { st.cfg.tests = st.cfg.tests.filter(id => byId[id]); };
     st.cfg = structuredClone(pick(st.profile).config);
     fitThreads(); fitTests();
     st.focus = /^\d+$/.test(params) ? Number(params) : null;
@@ -98,7 +103,7 @@ export default {
           return html`<label class="hp-row${ok ? "" : " disabled"}"><span class="check"><input type="checkbox" value="${h.id}" ${st.sel.has(h.id) ? "checked" : ""} ${ok ? "" : "disabled"}></span>
             <span class="lamp ${lampFor(h.state)}" title="${h.state}"></span>
             <span class="hp-main"><b>${h.display_name}</b>${h.group ? html` <span class="tag">${h.group}</span>` : ""}${lim.production ? html` <span class="tag warn">production</span>` : ""}
-              <span class="xsmall ink-3">${h.summary ? `${h.summary.cpu} · ${topoText(lim.topology)}` : "inventory pending"} · ${h.classification}${h.platform === "windows" ? " · Windows (memory tests only)" : ""}${h.parent_id ? ` on ${hosts.find(x => x.id === h.parent_id)?.display_name || "host #" + h.parent_id}` : ""}</span></span>
+              <span class="xsmall ink-3">${h.summary ? `${h.summary.cpu} · ${topoText(lim.topology)}` : "inventory pending"} · ${h.classification}${h.platform === "windows" ? " · Windows" : h.platform === "macos" ? " · macOS" : ""}${Object.values(h.limits?.unavailable || {}).some(w => /agent/.test(w)) ? html` · <span class="warn-ink">agent upgrade adds tests</span>` : ""}${h.parent_id ? ` on ${hosts.find(x => x.id === h.parent_id)?.display_name || "host #" + h.parent_id}` : ""}</span></span>
             <span class="hp-lim xsmall">${hostCaps(h)}</span>
             <span class="hp-state xsmall">${h.state}</span></label>`; })}</div>
         <div class="mode-row ${st.sel.size > 1 ? "" : "inactive"}">
@@ -167,20 +172,35 @@ export default {
     const estFor = id => st.est?.valid ? st.est.tests.find(t => t.id === id)?.est_s : null;
     const paintTests = () => {
       const sel = new Set(st.cfg.tests);
-      setHTML($("#tests", root), join(Object.keys(CATS), c => {
+      setHTML($("#tests", root), html`${join(Object.keys(CATS), c => {
         const ts = cat.tests.filter(t => t.category === c && testAvailable(t)), n = ts.filter(t => sel.has(t.id)).length;
-        if (!ts.length) return "";
+        // a selected test no chosen host can run stays visible (and can be unticked) instead of hiding in the config
+        const shown = cat.tests.filter(t => t.category === c && (testAvailable(t) || sel.has(t.id)));
+        if (!shown.length) return "";
         return html`<fieldset class="test-group" data-cat="${c}"><legend class="sr-only">${CATS[c].label} tests</legend>
           <div class="tg-head"><span class="tg-title">${icon(CATS[c].icon)}${CATS[c].label}</span><span class="tg-count mono" data-count="${c}">${n}/${ts.length}</span><span class="grow"></span>
             <label class="check xsmall"><input type="checkbox" data-all="${c}" ${n === ts.length ? "checked" : ""}>All ${CATS[c].label}</label></div>
-          <div class="test-list">${join(ts, t => html`<label class="test-row"><span class="check"><input type="checkbox" value="${t.id}" ${sel.has(t.id) ? "checked" : ""}></span>
+          <div class="test-list">${join(shown, t => html`<label class="test-row"><span class="check"><input type="checkbox" value="${t.id}" ${sel.has(t.id) ? "checked" : ""}></span>
             <span class="tr-main"><span class="tr-title">${t.title}</span><span class="tr-desc">${t.description}</span></span>
+            ${(() => { const off = selHosts().filter(h => !runsOn(h, t.id)); return off.length ? html`<span class="tag warn" title="${off.map(h => `${h.display_name}: ${whyNot(h, t.id)}`).join("\n")}">skipped on ${off.length === 1 ? off[0].display_name : `${off.length} hosts`}</span>` : ""; })()}
             <span class="tr-tool tag mono">${t.tool}</span><span class="tr-est mono" data-est="${t.id}">${sel.has(t.id) && estFor(t.id) ? approxDuration(estFor(t.id)) : ""}</span></label>`)}</div></fieldset>`;
-      }));
+      })}<div id="skip-slot">${skipNotice()}</div>`);
       $$("[data-all]", root).forEach(cb => { const c = cb.dataset.all, ts = cat.tests.filter(t => t.category === c && testAvailable(t)), n = ts.filter(t => sel.has(t.id)).length; cb.indeterminate = n > 0 && n < ts.length; });
       updateTestCount();
     };
-    const updateTestCount = () => setHTML($("#tests-count", root), html`<span class="mono">${st.cfg.tests.length}</span> of ${cat.tests.filter(testAvailable).length} selected`);
+    const skipNotice = () => {
+      const rows = selHosts().map(h => ({h, s: skipsFor(h)})).filter(x => x.s.length);
+      if (!rows.length) return "";
+      const gone = nowhere();
+      const byReason = s => Object.entries(s.reduce((a, x) => ((a[x.why] ||= []).push(byId[x.id].title), a), {}));
+      return html`<div class="callout warn compact skip-notice" role="note" aria-live="polite">${icon("info")}<div class="xsmall">
+        <b>Not run on every host.</b> These selected tests are skipped where listed; each run records them as skipped with the reason.
+        ${join(rows, x => html`<div><b>${x.h.display_name}</b>${x.h.platform ? html` <span class="ink-3">(${x.h.platform}${x.h.agent_version ? `, agent ${x.h.agent_version}` : ""})</span>` : ""}:
+          ${join(byReason(x.s), ([why, titles]) => html`${titles.join(", ")} <span class="ink-3">— ${why}</span>`, "; ")}</div>`)}
+        ${gone.length ? html`<div><button type="button" class="linkbtn" data-drop-nowhere>Remove the ${plural(gone.length, "test")} no chosen host can run</button></div>` : ""}</div></div>`;
+    };
+    on($("#tests", root), "click", "[data-drop-nowhere]", () => { const g = new Set(nowhere()); st.cfg.tests = st.cfg.tests.filter(id => !g.has(id)); paintTests(); paintParams(false); changed(); });
+    const updateTestCount = () => setHTML($("#tests-count", root), html`<span class="mono">${st.cfg.tests.filter(id => testAvailable(byId[id])).length}</span> of ${cat.tests.filter(testAvailable).length} selected${nowhere().length ? html` <span class="warn-ink">+${nowhere().length} not runnable here</span>` : ""}`);
     on($("#tests", root), "change", "input[type=checkbox]", (e, cb) => {
       if (cb.dataset.all) {
         const ids = cat.tests.filter(t => t.category === cb.dataset.all && testAvailable(t)).map(t => t.id);
@@ -193,9 +213,13 @@ export default {
         cb.checked ? set.add(cb.value) : set.delete(cb.value);
         st.cfg.tests = cat.tests.map(t => t.id).filter(id => set.has(id));
         const c = byId[cb.value].category, ts = cat.tests.filter(t => t.category === c && testAvailable(t)), n = ts.filter(t => set.has(t.id)).length;
-        $(`[data-count="${c}"]`, root).textContent = `${n}/${ts.length}`;
-        const all = $(`[data-all="${c}"]`, root); all.checked = n === ts.length; all.indeterminate = n > 0 && n < ts.length;
-        updateTestCount();
+        if (!testAvailable(byId[cb.value])) paintTests();   // unticked where nothing can run it: the row goes
+        else {
+          $(`[data-count="${c}"]`, root).textContent = `${n}/${ts.length}`;
+          const all = $(`[data-all="${c}"]`, root); all.checked = n === ts.length; all.indeterminate = n > 0 && n < ts.length;
+          updateTestCount();
+          setHTML($("#skip-slot", root), skipNotice());
+        }
       }
       paintParams(false); changed();
     });
@@ -215,6 +239,8 @@ export default {
         hint: "Total of the three arrays. 0 = automatic: each array ≥4× the physical cache bound and ≥256 MiB, within the host’s memory reserve. Set explicitly to test specific sizes.", show: () => st.cfg.tests.some(t => ["mem.stream", "mem.stream_scaling", "mem.numa"].includes(t))},
       {k: "repeats", label: "Repeated trials", unit: "×", min: L.repeats[0], max: L.repeats[1], step: 1, ticks: [1, 5, 10], adv: true,
         hint: "Independent STREAM-style processes per measurement; the headline is the median and the spread is reported. Needs agent 2.1.0 or later when above 1.", show: () => st.cfg.tests.some(t => ["mem.stream", "mem.stream_scaling", "mem.numa"].includes(t))},
+      {k: "gpu_device", label: "GPU device", unit: "index", min: L.gpu_device[0], max: 7, step: 1, ticks: [-1, 0, 7], adv: true,
+        hint: "−1 = automatic: the first hardware GPU, preferring one with its own memory. Otherwise the compute device index shown on the host’s Hardware page, for machines with more than one GPU. Needs agent 2.7.0 or later.", show: () => st.cfg.tests.some(t => t.startsWith("gpu."))},
     ];
     // Thread presets resolve per host on the server, so "all logical CPUs" means 36 on one machine and 80 on another.
     const PRESETS = [{value: "single", label: "1 thread"}, {value: "physical", label: "Physical cores"}, {value: "logical", label: "All logical"}, {value: "custom", label: "Custom"}];
@@ -313,7 +339,7 @@ export default {
       if (!st.sel.size) { st.est = {valid: false, error: "Choose at least one target host."}; paintReview(); return; }
       try {
         const r = await ctx.api("/estimate", {method: "POST", body: {config: st.cfg, host_ids: [...st.sel], confirm_saturation: st.confirmSat,
-          confirm_production: st.confirmProd, thread_preset: st.preset === "custom" ? null : st.preset}});
+          confirm_production: st.confirmProd, thread_preset: st.preset === "custom" ? null : st.preset, skip_unavailable: true}});
         if (seq !== st.estSeq) return;
         st.est = r;
       } catch (e) { if (e.name === "AbortError") return; st.est = {valid: false, error: e.message}; }
@@ -338,11 +364,12 @@ export default {
       setHTML(box, html`<div class="panel-head"><div><h2>Run plan</h2><div class="meta">${mod ? html`Custom — modified from <b>${st.profile}</b> · <button class="linkbtn" data-reset>Reset</button>` : html`Profile <b>${st.profile}</b>`}</div></div></div>
         <div class="panel-body review-body">
           <div class="rv-big"><div><span class="eyebrow">Estimated duration${st.sel.size > 1 ? (st.mode === "sequential" ? " (all hosts, in turn)" : " (longest host)") : ""}</span><div class="rv-dur mono">${seqTotal != null ? approxDuration(seqTotal) : "—"}</div></div>
-            <div><span class="eyebrow">Tests × hosts</span><div class="rv-dur mono">${st.cfg.tests.length}×${st.sel.size}</div></div></div>
+            <div><span class="eyebrow">Tests × hosts</span><div class="rv-dur mono">${(() => { const n = hostRows.filter(h => h.ok).map(h => h.config.tests.length);
+              return n.length && n.length === hostRows.length && new Set(n).size > 1 ? `${n.reduce((a, b) => a + b, 0)} total` : `${n[0] ?? st.cfg.tests.length}×${st.sel.size}`; })()}</div></div></div>
           ${total ? html`<div class="cat-bar" role="img" aria-label="Estimated time by category">${join(cats, x => { const s_ = x.tests.reduce((a, t) => a + (t.est_s || 0), 0); return html`<span class="cb-${x.c}" style="flex:${Math.max(s_, 1)}" title="${CATS[x.c].label}: ${approxDuration(s_)}"></span>`; })}</div>
             <div class="cat-legend">${join(cats, x => { const s_ = x.tests.reduce((a, t) => a + (t.est_s || 0), 0); return html`<span><i class="cb-${x.c}"></i>${CATS[x.c].label} <span class="mono ink-3">${x.tests.length} · ${approxDuration(s_)}</span></span>`; })}</div>` : ""}
           ${hostRows.length ? html`<ul class="rv-hosts">${join(hostRows, h => html`<li class="${h.ok ? "" : "bad"}"><span class="lamp ${h.ok ? "ok" : "crit"}"></span><b>${h.name}</b>
-              <span class="xsmall ink-3">${h.ok ? html`${approxDuration(h.total_s)} · ${h.config.max_threads} of ${h.limits?.topology?.logical_cpus ?? "?"} logical CPUs${h.queue_ahead ? ` · ${h.queue_ahead} ahead` : ""}${h.state !== "idle" ? ` · ${h.state}` : ""}${h.storage ? html` · <span class="mono">${h.storage.path || h.storage.name}</span> (${h.storage.filesystem}, ${bytesGB(h.storage.free_bytes)} free)` : ""}` : h.error}</span></li>`)}</ul>` : ""}
+              <span class="xsmall ink-3">${h.ok ? html`${approxDuration(h.total_s)} · ${plural(h.config.tests.length, "test")}${h.config.skipped ? html` <span class="warn-ink">(${Object.keys(h.config.skipped).length} skipped)</span>` : ""} · ${h.config.max_threads} of ${h.limits?.topology?.logical_cpus ?? "?"} logical CPUs${h.queue_ahead ? ` · ${h.queue_ahead} ahead` : ""}${h.state !== "idle" ? ` · ${h.state}` : ""}${h.storage ? html` · <span class="mono">${h.storage.path || h.storage.name}</span> (${h.storage.filesystem}, ${bytesGB(h.storage.free_bytes)} free)` : ""}` : h.error}</span></li>`)}</ul>` : ""}
           <ul class="impact">
             ${hasCpu ? html`<li>${icon("cpu")}<div><b>CPU</b> up to ${plural(st.cfg.max_threads, "worker")} per host fully loaded during multi-thread tests.</div></li>` : ""}
             ${hasMem ? html`<li>${icon("memory")}<div><b>Memory</b> STREAM-style tests size arrays to ≥4× the host’s physical cache bound (virtual cache reports are not trusted), within its free-memory reserve${st.cfg.tests.includes("mem.latency") ? html`; latency sweep up to ${mb(st.cfg.mem_mb)}` : ""}.</div></li>` : ""}
@@ -372,7 +399,7 @@ export default {
       try {
         const r = await api("/runs", {method: "POST", body: {profile: st.profile, label: st.label, overrides: st.cfg, host_ids: [...st.sel],
           mode: st.mode, max_parallel: st.maxPar, confirm_saturation: st.confirmSat, confirm_production: st.confirmProd,
-          thread_preset: st.preset === "custom" ? null : st.preset}});
+          thread_preset: st.preset === "custom" ? null : st.preset, skip_unavailable: true}});
         toast(r.ids.length > 1 ? `${r.ids.length} runs queued (campaign #${r.campaign_id})` : `Run #${r.id} queued`,
           {sub: `${plural(st.cfg.tests.length, "test")} per host · ${st.mode}`});
         st.label = ""; st.focus = r.id; st.dismissed.delete(r.id);
@@ -497,7 +524,7 @@ export default {
         <span class="lt-title">${t.title}<span class="mono xsmall ink-3"> ${t.test_id}</span></span>
         <span class="lt-time mono xsmall">${el_ != null ? html`<span data-elapsed="${t.started}">${clock(el_)}</span> <span class="ink-4">/ ${approxDuration(t.est_s)}</span>` : took != null ? duration(took) : t.status === "queued" ? html`<span class="ink-4">${approxDuration(t.est_s)}</span>` : ""}</span>
         <span class="lt-result">${t.status === "done" ? join(m, x => html`<span class="lt-metric"><b class="mono">${metricValue(x.value, x.unit)}</b><span class="unit">${x.unit}</span><span class="xsmall ink-3"> ${shortLabel(x.label)}</span></span>`)
-          : t.error ? html`<span class="xsmall crit-ink truncate" title="${t.error}">${t.error}</span>` : ""}</span></li>`;
+          : t.error ? html`<span class="xsmall ${t.status === "skipped" ? "ink-3" : "crit-ink"} truncate" title="${t.error}">${t.error}</span>` : ""}</span></li>`;
     };
     ctx.every(() => $$("[data-elapsed]", root).forEach(n => { if (n.dataset.elapsed) n.textContent = clock(serverNow() - Number(n.dataset.elapsed)); }), 1000);
 

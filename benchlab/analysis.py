@@ -24,7 +24,7 @@ HEADLINES = [
 ]
 PARAM_KEYS = ("threads", "array_mib", "working_set_mib", "block", "ladder", "sizes_kib", "file_mb", "filesystem", "scratch",
               "cpu_max_prime", "block_bytes", "method", "mem_nodes", "cpu_node", "page_bytes", "placement",
-              "direct_io", "dictionary_mib", "level", "library")
+              "direct_io", "array_bytes", "software", "dictionary_mib", "level", "library")
 SNAPSHOT_KEYS = ("cpu", "threads", "sockets", "physical_cores", "vcpu_topology", "ram_gib", "numa_nodes", "kernel", "os",
                  "microcode", "bios", "governor", "virt", "dimms", "disks")
 
@@ -131,6 +131,44 @@ def comparability(a, b, test_id):
             context.append(f"execution environment differs ({va_} vs {vb_})")
         elif va_ == "wsl":
             context.append("both runs inside WSL2: host scheduling and contention are uncontrolled")
+    if spec.get("tool") == "cpubench":
+        # One source on every platform: comparable when placement (a recorded param, checked above), helper version and
+        # workload version match. Platform, compiler and execution environment are context, as for the memory helpers.
+        pa, pb = ta["params"].get("cpubench_platform"), tb["params"].get("cpubench_platform")
+        if pa and pb and pa != pb:
+            context.append(f"platform differs ({pa} vs {pb}); same kernel source")
+        ca, cb = ta["params"].get("compiler"), tb["params"].get("compiler")
+        if ca and cb and ca != cb:
+            context.append(f"different compilers: {ca} vs {cb}")
+        va_, vb_ = (_alloc(a).get("virt"), _alloc(b).get("virt"))
+        if va_ != vb_:
+            context.append(f"execution environment differs ({va_} vs {vb_})")
+        sa, sb = ta["params"].get("smt_shared_cores"), tb["params"].get("smt_shared_cores")
+        if sa is not None and sb is not None and bool(sa) != bool(sb):
+            context.append("SMT siblings shared by workers in only one of the runs")
+    if spec.get("tool") == "gpubench":
+        for key in ("device", "driver", "platform"):
+            left, right = (test["params"].get(key) for test in (ta, tb))
+            if left and right and left != right:
+                context.append(f"GPU {key} differs ({_short(left)} vs {_short(right)})")
+    if spec.get("browser"):
+        ba, bb = ((r.get("env") or {}).get("browser") or {} for r in (a, b))
+        if ba.get("browser") and bb.get("browser") and ba["browser"] != bb["browser"]:
+            reasons.append(f"browser differs ({ba['browser']} vs {bb['browser']})")
+        software_runs = []
+        for run, browser in ((a, ba), (b, bb)):
+            software = ((browser.get("webgpu") or {}).get("software") if test_id.startswith("web.gpu.")
+                        else browser.get("software_rendering"))
+            if software:
+                context.append(f"run #{run['id']} used software rendering")
+                software_runs.append(run["id"])
+        if len(software_runs) == 1:
+            reasons.append("software rendering detected in only one run")
+        field = "webgpu" if test_id.startswith("web.gpu.") else "webgl"
+        da, db_ = (browser.get(field) or {} for browser in (ba, bb))
+        name = lambda d: d.get("renderer") or d.get("description") or d.get("device")
+        if name(da) and name(db_) and name(da) != name(db_):
+            context.append(f"renderer differs ({_short(name(da))} vs {_short(name(db_))})")
     tva, tvb = tool_version(a, ta), tool_version(b, tb)
     if tva and tvb and tva != tvb:
         reasons.append(f"{spec['tool']} version differs ({tva} vs {tvb})")
@@ -454,7 +492,7 @@ def to_csv(rows):
     w = csv.writer(buf)
     w.writerow(EXPORT_HEADER)
     for row in rows:
-        w.writerow([("'" + c) if isinstance(c, str) and c[:1] in ("=", "+", "-", "@") and not c[1:2].isdigit() else c for c in row])
+        w.writerow([("'" + c) if isinstance(c, str) and c[:1] in ("=", "+", "-", "@", "\t", "\r", "\n") else c for c in row])
     return buf.getvalue()
 
 

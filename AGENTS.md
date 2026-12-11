@@ -8,6 +8,7 @@
 - [macOS (Apple Silicon)](#macos-apple-silicon)
 - [Windows x64](#windows-x64)
 - [The local safety policy](#the-local-safety-policy)
+- [GPU tests](#gpu-tests)
 - [Host lifecycle](#host-lifecycle)
 - [Upgrade](#upgrade)
 - [Uninstall](#uninstall)
@@ -123,8 +124,9 @@ optional `mac.compress.7zip`) plus the shared memory tests. Details are in [docs
 
 **Requirements:** Windows 10 21H2+, Windows 11 or Server 2019+, x64, at most 64 logical CPUs (one processor group), the
 built-in **Windows PowerShell 5.1** (PowerShell 7 is refused, because the bootstrap cannot pin a CA there), and outbound
-HTTPS to the server. 2.5.0 measures **memory only** on Windows (`mem.stream`, `mem.stream_scaling`, `mem.latency`). Other
-tests are reported as skipped, never emulated.
+HTTPS to the server. Windows agents run the native CPU tests (`cpu.native`, `cpu.native_scaling`), the memory tests
+(`mem.stream`, `mem.stream_scaling`, `mem.latency`) and, where enabled, the GPU compute tests. The tests built on
+Linux tools (sysbench, stress-ng, OpenSSL, fio) are reported as skipped, never emulated.
 
 **Enrol:** **Hosts → Add host → Windows** (class *Standalone* or *Physical*; *Container* is refused). Paste the command
 into an **elevated** Windows PowerShell. It pins the CA, verifies the bundle hash, creates the `RizoBenchAgent` service
@@ -197,6 +199,31 @@ default = /var/lib/rizobench-agent/scratch
   `sudo /opt/rizobench-agent/current/rizobench-agent policy-migrate`. On macOS and Windows, edit the file.
 
 The Hosts and Run pages show each host's detected CPUs against its permitted ceiling, and name the limiting setting.
+
+## GPU tests
+
+GPU tests are off on every host until you turn them on there. BenchLab installs no driver and no OpenCL runtime and
+changes no GPU configuration. Method, limits and the hardware they have been run on:
+[docs/GPU-BENCHMARKS.md](docs/GPU-BENCHMARKS.md).
+
+**Native compute, through the agent (2.7.0 or later):**
+
+1. Add `gpu` to `allowed_categories` in the host's `policy.conf` and restart the agent.
+2. On Linux, also give the agent access to the GPU's device nodes. The agent's unit hides every device, so run the
+   installer with `--gpu`: add it to the enrolment command for a new host, or to the [upgrade](#upgrade) command for
+   an existing one (after `--upgrade`). This writes `/etc/systemd/system/rizobench-agent.service.d/20-gpu.conf`, which shows the agent the DRM and NVIDIA
+   character devices and adds the `render` and `video` groups. Nothing else about the sandbox changes.
+   `--upgrade --no-gpu` removes it.
+3. The GPU needs an OpenCL runtime that is already installed: part of the driver for NVIDIA (Linux and Windows) and
+   for Intel and AMD on Windows; `intel-opencl-icd` or `mesa-opencl-icd` for Intel on Linux; part of macOS.
+
+The host's Hardware page then lists its adapters, their drivers and the compute devices with their index. Run the
+`gpu-compute` profile. On a machine with several GPUs, choose the index under *GPU device* on the Run page. A host
+that cannot run a GPU test shows it as unavailable with the reason, and a run records it as skipped.
+
+**Browser rendering, no agent:** on the device itself, open BenchLab, sign in, go to **GPU**, say which device it is
+and press *Measure and save*. Keep the tab visible while it runs (about a minute). A device without an agent gets a
+*browser only* record. A warning before the run means the browser is drawing in software.
 
 ## Host lifecycle
 

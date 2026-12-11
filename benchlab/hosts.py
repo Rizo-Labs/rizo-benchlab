@@ -249,42 +249,95 @@ def mac_install_command(token, classification, force=False):
     )
 
 
-# TLS pin for the Windows bootstrap download (Windows PowerShell 5.1 has no --cacert): the server chain must validate
-# with the embedded CA as its root. install.ps1 carries the same check for its own requests.
-_PS_PIN = (
-    "Add-Type -TypeDefinition 'using System;using System.Net;using System.Net.Security;"
-    "using System.Security.Cryptography.X509Certificates;public static class RbBoot{public static X509Certificate2 Ca;"
-    "public static bool Check(object s,X509Certificate c,X509Chain x,SslPolicyErrors e){"
-    "if((e&SslPolicyErrors.RemoteCertificateNameMismatch)!=0||(e&SslPolicyErrors.RemoteCertificateNotAvailable)!=0)return false;"
-    "var ch=new X509Chain();ch.ChainPolicy.RevocationMode=X509RevocationMode.NoCheck;"
-    "ch.ChainPolicy.VerificationFlags=X509VerificationFlags.AllowUnknownCertificateAuthority;ch.ChainPolicy.ExtraStore.Add(Ca);"
-    "if(!ch.Build(new X509Certificate2(c)))return false;"
-    "return ch.ChainElements[ch.ChainElements.Count-1].Certificate.Thumbprint==Ca.Thumbprint;}"
-    # assigned from C#: Windows PowerShell 5.1 cannot cast a static method group to the delegate type
-    "public static void On(){ServicePointManager.ServerCertificateValidationCallback=Check;}}'; "
-    "[RbBoot]::Ca=New-Object Security.Cryptography.X509Certificates.X509Certificate2(,[Convert]::FromBase64String("
-    "(((Get-Content -Raw \"$d\\ca.pem\") -split '-----')[2] -replace '\\s','')));"
-    "[RbBoot]::On(); ")
+def windows_tls_pin():
+    """(type name, C# source) of the TLS pin for Windows PowerShell 5.1, which has no --cacert. The source is
+    agent/windows/tlspin.cs, which install.ps1 also embeds. The type name carries a digest of the source, so a PowerShell
+    session that already loaded another version (an earlier attempt) compiles this one instead of failing or reusing it."""
+    src = (config.AGENT_SRC_DIR / "windows" / "tlspin.cs").read_text()
+    src = "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("//")) + "\n"
+    name = "RbTlsPin" + hashlib.sha256(src.encode()).hexdigest()[:12]
+    return name, re.sub(r"\bRbTlsPin\b", name, src)
+
+
+def windows_tls_check_command():
+    """A token-free diagnostic for an (elevated or not) Windows PowerShell 5.1 prompt: runs the TLS pin's fixture
+    self-test (agent/windows/tlspin-selftest.cs) and reports how the pre-fix and corrected checks judge this server, with
+    the clock, the .NET release and any Rizo certificates already in the Windows stores. It changes nothing on the
+    machine. None if no CA is configured (the command then has nothing to pin)."""
+    pem = ca_pem()
+    if not pem:
+        return None
+    url = config.PUBLIC_URL
+    pin_name, pin_cs = windows_tls_pin()
+    test = (config.AGENT_SRC_DIR / "windows" / "tlspin-selftest.cs").read_text()
+    test = "\n".join(ln for ln in test.splitlines() if not ln.lstrip().startswith("//")) + "\n"
+    test = re.sub(r"\bRbTlsPin\b", pin_name, test)   # the self-test calls the pin under its compiled name
+    usings, body = [], []
+    for ln in (pin_cs + test).splitlines():   # one compilation unit: every using directive goes first
+        (usings if ln.startswith("using ") and ln.endswith(";") else body).append(ln)
+    src = "\n".join(sorted(set(usings)) + body) + "\n"
+    name = "RbTlsPinSelfTest" + hashlib.sha256(src.encode()).hexdigest()[:12]
+    src = re.sub(r"\bRbTlsPinSelfTest\b", name, src)
+    return ("& { $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "
+            "$sp=[Net.ServicePointManager]::SecurityProtocol; try { [Net.ServicePointManager]::SecurityProtocol='Tls12'\n"
+            f"$pem=@'\n{pem}'@\n"
+            f"Add-Type -TypeDefinition @'\n{src}'@\n"
+            f"$t=[{name}]\n"
+            "'BenchLab Windows TLS check (no enrolment token; changes nothing on this computer)'\n"
+            "$os=Get-CimInstance Win32_OperatingSystem\n"
+            "$net=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full').Release\n"
+            "\"Windows: $($os.Caption) build $($os.BuildNumber); PowerShell $($PSVersionTable.PSVersion); .NET Framework release $net\"\n"
+            "\"Clock (UTC): $([DateTime]::UtcNow.ToString('u'))\"\n"
+            "try { $t::RunFixtures() } catch { \"Fixture checks could not run: $($_.Exception.Message)\" }\n"
+            f"$t::Anchors=[{pin_name}]::ParsePem($pem); $t::EnableProbe()\n"
+            f"try {{ $null=Invoke-WebRequest -UseBasicParsing {url}/api/health -TimeoutSec 30; $live='request succeeded' }} "
+            "catch { $live='request failed: '+$_.Exception.Message } "
+            "finally { [Net.ServicePointManager]::ServerCertificateValidationCallback=$null }\n"
+            f"\"Live server {url}: $live\"\n"
+            "if($t::Ran){ \"  server sent: $($t::Sent)\"; \"  Windows policy errors: $($t::Errors)\"; "
+            "\"  pre-fix check:   $(if($t::Old){'REJECTS - '+$t::Old}else{'accepts'})\"; "
+            "\"  corrected check: $(if($t::New){'REJECTS - '+$t::New}else{'accepts'})\" } "
+            "else { '  the TLS handshake did not reach certificate validation (name resolution, routing or protocol)' }\n"
+            # Does Windows already hold the pinned CA or the certificates the server sent (an earlier manual import, a
+            # browser exception, a GPO)? Matched by subject, so a look-alike shows up with a different thumbprint.
+            "$names=@($t::Anchors | ForEach-Object { $_.Subject }) + @($t::SentSubjects)\n"
+            "$held=@(foreach($s in 'LocalMachine\\Root','LocalMachine\\CA','CurrentUser\\Root','CurrentUser\\CA'){ "
+            "Get-ChildItem \"Cert:\\$s\" | Where-Object { $names -contains $_.Subject } | ForEach-Object { \"  ${s}: $($_.Subject) ($($_.Thumbprint))\" } })\n"
+            "if($held){ 'Already in the Windows certificate stores:'; $held } else { 'The pinned CA and the server chain are not in the Windows certificate stores' }\n"
+            "} finally { [Net.ServicePointManager]::ServerCertificateValidationCallback=$null; "
+            "[Net.ServicePointManager]::SecurityProtocol=$sp } }")
 
 
 def windows_install_command(token, classification="standalone", system_trust=False):
     """For an elevated Windows PowerShell 5.1 prompt. Same properties as the Linux command: TLS verified from the first
-    request (embedded CA, pinned), token in a private temporary file, installer run with -File (no profile)."""
+    request (embedded CA, pinned), token in a private temporary file, installer run with -File (no profile).
+
+    The pin accepts the server only if Windows finds the certificate valid for the host name and its chain, built
+    with the intermediates the server sent, ends at the embedded CA. A rejection names its reason. The callback and
+    the protocol setting are restored, and the temporary directory removed, whether or not the download succeeds."""
     url = config.PUBLIC_URL
     pem = None if system_trust else ca_pem()
     klass = classification if classification in ("standalone", "physical", "vm") else "standalone"
     head = ("& { $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "
+            "$sp=[Net.ServicePointManager]::SecurityProtocol; "
             "$d=Join-Path $env:TEMP ('rizobench-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $d | Out-Null; "
             "try { [Net.ServicePointManager]::SecurityProtocol='Tls12'; "
             f"[IO.File]::WriteAllText(\"$d\\token\",'{token}'); ")
-    ca, ca_arg = "", ""
+    fetch = f"Invoke-WebRequest -UseBasicParsing {url}/agent/install.ps1 -OutFile \"$d\\install.ps1\"; "
+    ca_arg = ""
     if pem:
-        ca = f"[IO.File]::WriteAllText(\"$d\\ca.pem\",@'\n{pem}'@); " + _PS_PIN
+        name, cs = windows_tls_pin()
+        # Add-Type assigns the callback from C#: Windows PowerShell 5.1 cannot cast a static method group to the delegate.
+        fetch = (f"[IO.File]::WriteAllText(\"$d\\ca.pem\",@'\n{pem}'@); "
+                 f"Add-Type -TypeDefinition @'\n{cs}'@; "
+                 f"[{name}]::Enable([IO.File]::ReadAllText(\"$d\\ca.pem\")); "
+                 f"try {{ {fetch}}} catch {{ if ([{name}]::Failure) {{ throw ('TLS verification of {url} failed: '+[{name}]::Failure) }}; throw }} "
+                 f"finally {{ [{name}]::Disable() }}; ")
         ca_arg = ' -CaFile "$d\\ca.pem"'
-    return (head + ca + f"Invoke-WebRequest -UseBasicParsing {url}/agent/install.ps1 -OutFile \"$d\\install.ps1\"; "
-            "[Net.ServicePointManager]::ServerCertificateValidationCallback=$null; "
+    return (head + fetch +
             f"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$d\\install.ps1\" -Server {url} -TokenFile \"$d\\token\"{ca_arg} "
-            f"-Class {klass} }} finally {{ Remove-Item -Recurse -Force $d }} }}")
+            f"-Class {klass} }} finally {{ [Net.ServicePointManager]::ServerCertificateValidationCallback=$null; "
+            "[Net.ServicePointManager]::SecurityProtocol=$sp; Remove-Item -Recurse -Force $d } }")
 
 
 def issue_token(b: "TokenBody", actor: str):

@@ -7,7 +7,7 @@ import {slideTo} from "../lib/motion.js";
 
 const STATUS_ICON = {done: "check-circle", partial: "half-circle", failed: "x-circle", timeout: "clock", interrupted: "power",
   cancelled: "slash", queued: "queued", running: "spinner", cancelling: "spinner", dispatched: "spinner", unavailable: "power", skipped: "minus",
-  idle: "check-circle", busy: "spinner", offline: "power", revoked: "slash", disabled: "slash", pending: "queued", removed: "slash", legacy: "info"};
+  idle: "check-circle", busy: "spinner", offline: "power", revoked: "slash", disabled: "slash", pending: "queued", removed: "slash", legacy: "info", browser: "activity"};
 export function status(s, {compact = false, label} = {}) {
   return html`<span class="status s-${s}${compact ? " compact" : ""}">${icon(STATUS_ICON[s] || "info")}<span>${label || STATUS_LABEL[s] || s}</span></span>`;
 }

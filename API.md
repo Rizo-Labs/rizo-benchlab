@@ -69,7 +69,8 @@ container, which has no login user).
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/benchmarks` | Test catalogue, parameter limits, platform support |
+| GET | `/api/benchmarks` | Test catalogue: `tests` (what an agent can run), `browser_tests` (the `web.*` tests, never sent to an agent), parameter `limits` (including `gpu_device`, −1 = automatic), platform support |
+| POST | `/api/browser-runs {host_id \| device_name, label, duration, power_preference, env, tests[]}` | Store rendering results measured by the GPU page in the signed-in user's browser. `tests` holds `web.*` results only, validated and size-limited like agent results. `device_name` finds or creates a *browser only* device. The server recomputes the software-rendering verdict from `env.webgl.renderer`. → `{id, host_id, host_created, status, software_rendering}`; the run has `source: "browser"` |
 | GET · PUT · DELETE | `/api/profiles` · `/api/profiles` · `/api/profiles/{name}` | Profiles. The built-in ones are read-only. |
 | POST | `/api/estimate {config, host_ids, thread_preset, confirm_saturation, confirm_production}` | Per-host validation and duration estimate, resolved threads, storage target, `needs_production_confirm`. Never queues anything. |
 | POST | `/api/runs {profile, overrides, host_ids, group, mode, max_parallel, confirm_saturation, confirm_production, thread_preset, label}` | Create a campaign, all or nothing → `{id, ids, campaign_id}`. `mode` is `sequential` or `parallel`. |

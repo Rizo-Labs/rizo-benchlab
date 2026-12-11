@@ -102,7 +102,7 @@ class JobRunner:
                     "platform": benchmarks.PLATFORM, "mem_available_kib": self.facts.get("mem_available_kib"), "agent_version": AGENT_VERSION,
                     "benchlab_version": AGENT_VERSION, "policy": self.policy.public(), "facts": self.facts,
                     "timeout_s": self.timeout_s}
-        inv = inventory.collect(priv_file=self.paths["priv_inventory"], scratch_dirs=self.policy.scratch,
+        inv = inventory.collect(priv_file=self.paths["priv_inventory"], scratch_dirs=self.policy.scratch, bin_dir=self.paths.get("bin"), gpu_enabled="gpu" in self.policy.d["allowed_categories"],
                                 power_file=self.paths["power"])
         self.snapshot = {"captured_at": time.time(), "fingerprint": inv["fingerprint"], "summary": inv["summary"],
                          "tool_versions": self.env["tool_versions"], "agent_version": AGENT_VERSION,

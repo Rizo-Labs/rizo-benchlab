@@ -24,11 +24,23 @@ limits what that can do to an enrolled machine:
 | Server data | SQLite database and `master.key` in a data directory owned by the service account. The container runs as uid 10001 with a read-only root filesystem, all capabilities dropped and `no-new-privileges`; only the TLS proxy publishes ports. The native systemd unit uses `ProtectSystem=strict`, `NoNewPrivileges`, a private `/tmp` and related hardening. |
 | BMC credentials (optional) | Redfish is read-only (HTTP GET), TLS-verified, and passwords are read from files referenced by a 0600 `redfish.json`. |
 
+### Browser-reported results and GPU access
+
+- **Rendering results come from a browser, not an agent.** The GPU page measures in the signed-in user's browser and
+  posts the figures to the server. They are validated for shape and size, and the software-rendering verdict is
+  recomputed by the server, but the figures themselves are as trustworthy as the user who submitted them, like a
+  wall-meter reading. They are labelled *browser* wherever they appear. A browser-only device can never be sent a job.
+- **`--gpu` widens the Linux agent's sandbox on that host.** Without it the agent's unit sees no devices at all. With
+  it the agent may open the DRM and NVIDIA character devices and joins the `render` and `video` groups, which is what
+  any local process using the GPU needs. Benchmark kernels are fixed in the helper; the server cannot send GPU code.
+  The OpenCL driver then runs inside the agent's unprivileged account. Enable it only on hosts whose GPU you intend
+  to benchmark.
+
 ### What BenchLab does not protect against
 
 - **A malicious administrator.** Administrators can schedule any catalogue test that a host's local policy allows,
   including saturating ones (with confirmation). Give administrator accounts only to people you would trust with that.
-  There are no per-user roles in 2.5.0.
+  There are no per-user roles in 2.7.0.
 - **A compromised enrolled machine** can submit false results for itself, and can read its own credential. It cannot
   impersonate other agents.
 - **Resource effects of benchmarks.** Benchmarks are meant to load a machine. Local policy limits and production
