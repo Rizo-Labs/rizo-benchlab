@@ -64,7 +64,7 @@ configured currency.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BENCHLAB_HOSTNAME` | (required) | Name or IP address in the certificate and the default public URL |
+| `BENCHLAB_HOSTNAME` | (required) | Resolvable hostname in the certificate and the default public URL. Use a DNS name for internal TLS so clients send SNI. |
 | `BENCHLAB_TLS` | `internal` | `internal`, `/certs/<cert> /certs/<key>`, or an e-mail address for ACME |
 | `BENCHLAB_HTTPS_PORT` / `BENCHLAB_HTTP_PORT` | `443` / `80` | Published ports |
 | `BENCHLAB_IMAGE` | the release image | Image to run |

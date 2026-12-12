@@ -240,7 +240,10 @@ Under **Hosts → host**:
 ## Upgrade
 
 After a server upgrade, **Settings → Agents** lists hosts running older agents, with the upgrade command for each
-platform. Older agents keep working until you upgrade them. Run the command on the host:
+platform. Older agents can run the tests they support. Wait for the host to be idle and save the local
+policy before upgrading. The Linux example assumes the agent has a pinned CA. For a host installed with
+system trust and no local CA file, omit the `--cacert /etc/rizobench-agent/ca.pem` argument and verify the
+server is still trusted by the system. Run the command on the host:
 
 ```bash
 # Linux (the server shows this with your URL filled in)
@@ -253,8 +256,9 @@ sudo bash -c 'set -euo pipefail; d=$(mktemp -d); trap "rm -rf $d" EXIT; curl -fs
 ```
 
 The macOS command is shown in the UI. Every upgrade verifies the new bundle against the pinned manifest. It refuses
-while a job is running (`--force` / `-Force` overrides), keeps the policy and credential, stages the new release
-before switching, and keeps the previous release.
+while a job is running (`--force` / `-Force` overrides), keeps the credential and edited policy, stages the new release
+before switching, and keeps the previous release. Review [generation 1 policy migration](#the-local-safety-policy)
+before a Linux upgrade from an agent older than 2.4.0. The replacement defaults can allow more work.
 
 ## Uninstall
 
@@ -292,7 +296,7 @@ interrupted, timed-out and unavailable runs are never retried automatically. Re-
 | Symptom | Likely cause and fix |
 |---|---|
 | Installer: `curl: (60) SSL certificate problem` | The proxy's certificate is not issued by the CA in the command. Check `BENCHLAB_AGENT_CA_FILE` matches the proxy's issuer, and that the name in `BENCHLAB_PUBLIC_URL` is in the certificate. |
-| Installer: `could not resolve host` | The server name does not resolve on the target. Add DNS or an `/etc/hosts` entry, or use an IP-address URL that is in the certificate. |
+| Installer: `could not resolve host` | The server name does not resolve on the target. Add DNS or an `/etc/hosts` entry. With Caddy internal TLS, use the configured hostname so the client sends SNI. |
 | Installer: `403` | The target's address is outside `BENCHLAB_ALLOW`, or a proxy in between is not in `BENCHLAB_TRUSTED_PROXIES`. |
 | Installer: token expired or already used | Issue a new command. Tokens are single-use. |
 | Installer: `local policy is invalid` | Fix the reported line in `policy.conf`. A scratch directory must be an absolute path the installer can create. |

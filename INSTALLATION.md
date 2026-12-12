@@ -33,6 +33,10 @@ docker compose up -d
 docker compose exec benchlab benchlab create-admin --stdout
 ```
 
+For internal TLS, set `BENCHLAB_HOSTNAME` to a name that resolves on every client via DNS or a hosts file.
+Use that name in the URL. Clients connecting by IP may omit SNI and receive a TLS alert even when the IP
+is in the certificate. See [the CA verification steps](QUICKSTART.md#2-create-the-administrator).
+
 The stack has three services:
 
 | Service | Role | Privileges |

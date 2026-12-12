@@ -9,7 +9,8 @@ This takes you from nothing to a first benchmark result in about 15 minutes. You
   `fio`, `stress-ng` and `numactl`). Storage tests need about 10 GB free on its scratch filesystem: twice the test file
   plus the local policy's reserve (`min_free_scratch_gb`, 8 GB by default; see [AGENTS.md](AGENTS.md#the-local-safety-policy)).
 - **A name for the server** that resolves on the agent machine and in your browser. A DNS record or an `/etc/hosts`
-  entry is fine. An IP address also works.
+  entry is fine. Use the same hostname in the browser and on every agent. A bare IP address can fail
+  with Caddy's internal TLS because some clients omit the server name (SNI) when connecting by IP.
 
 The `docker` commands below assume your account may use Docker (a member of the `docker` group); otherwise prefix
 them with `sudo`.
@@ -47,13 +48,16 @@ docker compose exec benchlab benchlab create-admin --stdout
 ```
 
 This prints a generated one-time password. Without `--stdout`, the password is written to `ADMIN-HANDOVER.txt` in the
-data volume instead. Open `https://<BENCHLAB_HOSTNAME>/`. The browser warns about the certificate because it does not
-know Caddy's private CA yet. You can accept the warning for now, or trust the CA in your browser:
+data volume instead. Before signing in, export the public CA certificate on the Docker host. If the file is
+not ready, wait for the `ca-export` service to copy it and retry.
 
 ```bash
-docker compose exec benchlab cat /trust/ca.pem > benchlab-ca.pem    # import into your browser or OS trust store
+docker compose exec -T benchlab cat /trust/ca.pem > benchlab-ca.pem
+curl --fail --cacert benchlab-ca.pem https://benchlab.example.internal/healthz  # use your hostname
 ```
 
+Import that certificate into the browser's trust store using a trusted transfer from the Docker host.
+Open `https://<BENCHLAB_HOSTNAME>/` and check that the browser accepts the certificate without a warning.
 Sign in as `admin`, then change the password under **Settings → Account** (or with `POST /api/auth/password`; see
 [API.md](API.md#accounts)).
 
@@ -62,7 +66,7 @@ Sign in as `admin`, then change the password under **Settings → Account** (or 
 1. Open **Hosts → Add host**. Choose **Linux**, enter a name, and pick the classification that describes the machine.
    *VM* suits a virtual machine. *Physical* marks a production machine: saturating and storage jobs then need explicit
    confirmation on each run.
-2. Copy the command. It is shown once, works once and expires after the validity you choose (15 minutes by default).
+2. Copy the command. It is shown once, works once and expires after the validity you choose (one hour by default in the web interface).
 3. Paste it into a shell on the target machine as a user who can `sudo`.
 
 The installer verifies TLS against the embedded CA, installs the benchmark tools from your distribution's signed
