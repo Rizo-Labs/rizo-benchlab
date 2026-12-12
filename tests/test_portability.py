@@ -147,6 +147,7 @@ def test_bundle_builds_from_a_source_tree_without_git(tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     m = json.loads((out / "manifest.json").read_text())
+    assert m["built"] == 1700000000
     assert m["commit"] == "abc123def456" and m["file"].endswith("-abc123def456.tar.gz")
     assert hashlib.sha256((out / m["file"]).read_bytes()).hexdigest() == m["sha256"]
     with tarfile.open(out / m["file"]) as t:
