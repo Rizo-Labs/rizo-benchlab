@@ -30,7 +30,7 @@ export RIZOBENCH_REQUIRE_LICENCES=1   # every released bundle carries its C runt
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-TAROPTS=(--sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH")
+TAROPTS=(--sort=name --mode='u+rwX,go+rX,go-w' --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH")
 
 # Source tree.
 git archive --format=tar --prefix="rizo-benchlab-$LABEL/" HEAD | gzip -n -9 > "$OUT/rizo-benchlab-$LABEL.tar.gz"

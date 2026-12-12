@@ -140,6 +140,10 @@ def test_bundle_builds_from_a_source_tree_without_git(tmp_path):
         shutil.copytree(ROOT / p, src / p, ignore=shutil.ignore_patterns("__pycache__"))
     for f in ("LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"):   # top-level files of the source release
         shutil.copy(ROOT / f, src / f)
+    # Reproduce the group-writable Git archive and more restrictive Docker build context.
+    (src / "benchcore").chmod(0o775)
+    (src / "rizobench_agent").chmod(0o750)
+    (src / "benchcore" / "__init__.py").chmod(0o664)
     out = tmp_path / "out"
     env = {**os.environ, "RIZOBENCH_SOURCE_COMMIT": "abc123def456", "SOURCE_DATE_EPOCH": "1700000000",
            "GIT_DIR": str(tmp_path / "nogit"), "GIT_CEILING_DIRECTORIES": str(tmp_path)}
@@ -159,6 +163,10 @@ def test_bundle_builds_from_a_source_tree_without_git(tmp_path):
             assert {"./licenses/SOURCES.txt", "./licenses/LGPL-2.1.txt", "./licenses/copyright.libc6-dev"} <= set(names)
             assert "source=glibc " in t.extractfile("./licenses/SOURCES.txt").read().decode()
         assert all(i.mtime == 1700000000 for i in t.getmembers())
+        assert all(i.mode == 0o755 for i in t.getmembers() if i.isdir())
+        assert t.getmember("./benchcore/__init__.py").mode == 0o644
+        assert t.getmember("./bin/memlat").mode == t.getmember("./rizobench-agent").mode == 0o755
+        assert all(i.mode & 0o022 == 0 for i in t.getmembers())
     if shutil.which("aarch64-linux-gnu-gcc"):
         assert m["native_arches"] == ["x86_64", "aarch64"] and "./bin/aarch64/memlat" in names
 

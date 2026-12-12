@@ -78,7 +78,9 @@ fi
 bash "$ROOT/scripts/toolchain-licences.sh" "$S/licenses" gcc ${ACC:+"$ACC"}
 printf '%s\n%s\n' "$VERSION" "$COMMIT$DIRTY" > "$S/VERSION"
 mkdir -p "$OUT"
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$MTIME" -czf "$OUT/$NAME" -C "$S" .
+# Git archive and Docker COPY can assign different modes to the same source directories.
+# Keep executable bits on scripts and helpers, and restrict writes to the owner.
+tar --sort=name --mode='u+rwX,go+rX,go-w' --owner=0 --group=0 --numeric-owner --mtime="@$MTIME" -czf "$OUT/$NAME" -C "$S" .
 SHA=$(sha256sum "$OUT/$NAME" | cut -d' ' -f1)
 RB_STAGE="$S" python3 - "$OUT" "$NAME" "$VERSION" "$SHA" "$COMMIT$DIRTY" <<'PY'
 import json, sys, time, os
