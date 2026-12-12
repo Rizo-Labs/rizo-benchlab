@@ -331,7 +331,7 @@ def parse_sysbench_cpu(out):
 
 def parse_sysbench_mem(out):
     return {"mib_s": _num(r"\(([\d.]+) MiB/sec\)", out, "MiB/sec"),
-            "ops_s": _num(r"Total operations:\s+\d+ \(([\d.]+) per second\)", out, "ops/s")}
+            "ops_s": _num(r"Total operations:\s+\d+ \(\s*([\d.]+) per second\)", out, "ops/s")}
 
 
 def parse_stress_ng(out, stressor):

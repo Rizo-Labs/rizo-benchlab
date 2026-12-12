@@ -11,7 +11,7 @@
 #
 # Built from committed files only (git archive of HEAD) so the bundle corresponds to an identifiable commit. Outside a git
 # checkout (release source tarball, container build) the working tree is used and RIZOBENCH_SOURCE_COMMIT names the
-# commit (default: "release"); SOURCE_DATE_EPOCH, if set, fixes archive timestamps for reproducible output.
+# commit (default: "release"); SOURCE_DATE_EPOCH, if set, fixes archive and manifest timestamps for reproducible output.
 set -euo pipefail
 OUT=${1:?usage: build-agent-bundle.sh OUTDIR [linux|win64|all]}
 TARGET=${2:-linux}
@@ -78,13 +78,16 @@ fi
 bash "$ROOT/scripts/toolchain-licences.sh" "$S/licenses" gcc ${ACC:+"$ACC"}
 printf '%s\n%s\n' "$VERSION" "$COMMIT$DIRTY" > "$S/VERSION"
 mkdir -p "$OUT"
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$MTIME" -czf "$OUT/$NAME" -C "$S" .
+# Git archive and Docker COPY can assign different modes to the same source directories.
+# Keep executable bits on scripts and helpers, and restrict writes to the owner.
+tar --sort=name --mode='u+rwX,go+rX,go-w' --owner=0 --group=0 --numeric-owner --mtime="@$MTIME" -czf "$OUT/$NAME" -C "$S" .
 SHA=$(sha256sum "$OUT/$NAME" | cut -d' ' -f1)
 RB_STAGE="$S" python3 - "$OUT" "$NAME" "$VERSION" "$SHA" "$COMMIT$DIRTY" <<'PY'
 import json, sys, time, os
 out, name, ver, sha, commit = sys.argv[1:]
 arches = ["x86_64"] + (["aarch64"] if os.path.isdir(os.path.join(os.environ["RB_STAGE"], "bin", "aarch64")) else [])
-m = {"version": ver, "file": name, "sha256": sha, "commit": commit, "built": time.time(), "cflags": "-O2 -march=x86-64-v2 -static -lm",
+built = int(os.environ["SOURCE_DATE_EPOCH"]) if os.environ.get("SOURCE_DATE_EPOCH") else time.time()
+m = {"version": ver, "file": name, "sha256": sha, "commit": commit, "built": built, "cflags": "-O2 -march=x86-64-v2 -static -lm",
      "platform": "linux", "native_arches": arches}
 tmp = os.path.join(out, ".manifest.json.tmp")
 open(tmp, "w").write(json.dumps(m, indent=1))
@@ -168,7 +171,8 @@ python3 - "$OUT" "$WNAME" "$VERSION" "$WSHA" "$COMMIT$DIRTY" "$LOCK" <<'PY'
 import json, sys, time, os
 out, name, ver, sha, commit, lock = sys.argv[1:]
 lk = json.load(open(lock))
-m = {"version": ver, "file": name, "sha256": sha, "commit": commit, "built": time.time(), "platform": "windows",
+built = int(os.environ["SOURCE_DATE_EPOCH"]) if os.environ.get("SOURCE_DATE_EPOCH") else time.time()
+m = {"version": ver, "file": name, "sha256": sha, "commit": commit, "built": built, "platform": "windows",
      "arch": "amd64", "python": {"version": lk["version"], "sha256": lk["sha256"]}, "cflags": "mingw-w64 -O2 -march=x86-64-v2 -static"}
 tmp = os.path.join(out, ".manifest-win64.json.tmp")
 open(tmp, "w").write(json.dumps(m, indent=1))

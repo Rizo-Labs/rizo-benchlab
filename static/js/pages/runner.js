@@ -239,7 +239,7 @@ export default {
         hint: "Total of the three arrays. 0 = automatic: each array ≥4× the physical cache bound and ≥256 MiB, within the host’s memory reserve. Set explicitly to test specific sizes.", show: () => st.cfg.tests.some(t => ["mem.stream", "mem.stream_scaling", "mem.numa"].includes(t))},
       {k: "repeats", label: "Repeated trials", unit: "×", min: L.repeats[0], max: L.repeats[1], step: 1, ticks: [1, 5, 10], adv: true,
         hint: "Independent STREAM-style processes per measurement; the headline is the median and the spread is reported. Needs agent 2.1.0 or later when above 1.", show: () => st.cfg.tests.some(t => ["mem.stream", "mem.stream_scaling", "mem.numa"].includes(t))},
-      {k: "gpu_device", label: "GPU device", unit: "index", min: L.gpu_device[0], max: 7, step: 1, ticks: [-1, 0, 7], adv: true,
+      {k: "gpu_device", label: "GPU device", unit: "index", min: L.gpu_device[0], max: L.gpu_device[1], step: 1, ticks: [-1, 0, L.gpu_device[1]], adv: true,
         hint: "−1 = automatic: the first hardware GPU, preferring one with its own memory. Otherwise the compute device index shown on the host’s Hardware page, for machines with more than one GPU. Needs agent 2.7.0 or later.", show: () => st.cfg.tests.some(t => t.startsWith("gpu."))},
     ];
     // Thread presets resolve per host on the server, so "all logical CPUs" means 36 on one machine and 80 on another.
@@ -266,7 +266,7 @@ export default {
       if (full || !box.firstChild) {
         setHTML(box, html`<div class="params">${join(P.filter(p => !p.adv), paramRow)}</div>
           <div id="sto-panel"></div>
-          <details class="disclosure adv" ${P.some(p => p.adv && p.show()) ? "open" : ""}><summary>${icon("chev-right", "chev")}Advanced: storage file and memory working set</summary>
+          <details class="disclosure adv" ${P.some(p => p.adv && p.show()) ? "open" : ""}><summary>${icon("chev-right", "chev")}Advanced: storage, memory and GPU device</summary>
             <div class="d-body params">${join(P.filter(p => p.adv), paramRow)}</div></details>`);
         paintStorage();
       } else {

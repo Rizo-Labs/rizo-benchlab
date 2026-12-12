@@ -314,6 +314,20 @@ def test_04b_worker_count_follows_hosts_chosen_after_the_page_opens(page, stack)
         assert single > 1, "the single-host default should use more than one worker on a multi-CPU host"
 
 
+def test_04c_gpu_device_inputs_cover_the_catalogue_range(page, stack):
+    """Adapters above index 7 are selectable. The server still checks the host inventory."""
+    page.goto(stack.url + "/#/runner/profile:gpu-compute")
+    page.reload()
+    low, high = api(page, "/api/benchmarks")["limits"]["gpu_device"]
+    for kind in ("range", "number"):
+        field = page.locator(f"[data-param='gpu_device'] input[type={kind}]")
+        expect(field).to_have_attribute("min", str(low))
+        expect(field).to_have_attribute("max", str(high))
+    number = page.locator("[data-param='gpu_device'] input[type=number]")
+    number.fill(str(high))
+    expect(page.locator("#pr-gpu_device")).to_have_value(str(high))
+
+
 def test_04b_run_page_discloses_tests_a_host_will_skip(page, stack):
     """A profile with tests the host cannot run lists them, with the reason, instead of dropping them silently."""
     page.goto(stack.url + "/#/runner")

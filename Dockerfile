@@ -31,8 +31,18 @@ RUN RIZOBENCH_SOURCE_COMMIT="${SOURCE_COMMIT}" SOURCE_DATE_EPOCH="${SOURCE_DATE_
     RIZOBENCH_REQUIRE_LICENCES=1 \
     scripts/build-agent-bundle.sh /bundles all
 
-FROM ${PYTHON_IMAGE} AS runtime
+# Release builds must match the packaged archives before the runtime image can be pushed.
 ARG MACOS_BUNDLE_DIR=deploy/docker/no-macos-bundle
+ARG RELEASE_ARCHIVE=deploy/docker/no-macos-bundle/README
+ARG RELEASE_LABEL
+COPY ${MACOS_BUNDLE_DIR} /bundles/macos
+COPY ${RELEASE_ARCHIVE} /tmp/release.tar.gz
+COPY scripts/verify_release_bundles.py scripts/
+RUN if [ -n "$RELEASE_LABEL" ]; then \
+      python3 -I scripts/verify_release_bundles.py /tmp/release.tar.gz /bundles "$SOURCE_COMMIT" "$RELEASE_LABEL"; \
+    fi
+
+FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="Rizo BenchLab" \
       org.opencontainers.image.description="Self-hosted distributed hardware benchmarking and procurement analysis (server)" \
       org.opencontainers.image.version="2.7.0"
@@ -59,7 +69,6 @@ COPY LICENSE* NOTICE* THIRD-PARTY-NOTICES.md ./
 COPY deploy/docker/entrypoint.sh deploy/docker/seed_bundles.py /opt/benchlab/docker/
 COPY deploy/docker/benchlab /usr/local/bin/benchlab
 COPY --from=bundles /bundles /opt/benchlab/bundles
-COPY ${MACOS_BUNDLE_DIR} /opt/benchlab/bundles/macos
 RUN chmod 0755 /usr/local/bin/benchlab /opt/benchlab/docker/entrypoint.sh \
  && find /opt/benchlab/bundles/macos -name README -delete \
  && python -I -m compileall -q benchlab benchcore

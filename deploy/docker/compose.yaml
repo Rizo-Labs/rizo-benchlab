@@ -1,6 +1,6 @@
 # Rizo BenchLab server: application + Caddy TLS front end.
 #
-#   cp env.example .env       # set BENCHLAB_HOSTNAME (the name or IP agents and browsers will use)
+#   cp env.example .env       # set BENCHLAB_HOSTNAME (a hostname that resolves for agents and browsers)
 #   docker compose up -d
 #   docker compose exec benchlab benchlab create-admin --stdout
 #

@@ -22,6 +22,20 @@ def test_sysbench_mem():
     assert r["ops_s"] > 0
 
 
+@pytest.mark.parametrize("rate", ["    0.00", "    1.00", "  461.61", " 9999.99", "10000.00", "999999.99"])
+def test_sysbench_memory_operation_rate_padding(rate):
+    # Sysbench's memory report uses %8.2f for operations/s, padded below 10000.
+    output = f"Total operations: 463 ({rate} per second)\n463.00 MiB transferred (461.61 MiB/sec)\n"
+    parsed = b.parse_sysbench_mem(output)
+    assert parsed["mib_s"] == pytest.approx(461.61)
+    assert parsed["ops_s"] == pytest.approx(float(rate))
+
+
+def test_sysbench_memory_missing_operation_rate_still_fails():
+    with pytest.raises(ToolError, match="ops/s"):
+        b.parse_sysbench_mem("Total operations: 463 (  invalid per second)\n463.00 MiB transferred (461.61 MiB/sec)\n")
+
+
 def test_stress_ng_zlib():
     r = b.parse_stress_ng(rd("stress_ng_zlib.txt"), "zlib")
     assert r["bogo_ops"] == 50 and r["ops_s"] == pytest.approx(23.05)

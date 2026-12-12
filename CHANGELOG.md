@@ -5,6 +5,14 @@ share a version number. Older agents keep working with newer servers.
 
 ## [Unreleased]
 
+### Fixed
+- Parse sysbench memory operation rates that contain leading spaces.
+- Verify all three agent archives and manifests against the image before registry upload and again after pulling it.
+- Use a resolvable hostname for Compose internal TLS and verify the CA before signing in.
+  Clarify enrolment expiry, Linux trust settings and the policy migration for older agents.
+- Align the Linux and Windows agent archives and manifest timestamps across both release build paths.
+- Allow the Run form to select every GPU index in the catalogue. The server still checks the host inventory.
+
 ## [2.7.0-beta] – 2026-12-11
 
 Native CPU kernels on every agent platform, GPU benchmarks, and clearer handling of tests a host cannot run. Results

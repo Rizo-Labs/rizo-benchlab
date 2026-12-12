@@ -56,6 +56,7 @@ jobs:
             { echo "compose.yaml's default image is not under ghcr.io/$owner (run scripts/set-owner.sh)" >&2; exit 1; }
           echo "label=$label" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/$owner/rizo-benchlab" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -68,7 +69,7 @@ jobs:
           debian=$(sed -nE 's/^ARG DEBIAN_IMAGE=(.+)$/\1/p' Dockerfile)
           [ -n "$debian" ] || { echo "Dockerfile has no DEBIAN_IMAGE" >&2; exit 1; }
           mkdir -p "$RUNNER_TEMP/build-cache"
-          docker run --rm -v "$PWD:/w" -v "$RUNNER_TEMP/build-cache:/cache" -w /w -e RIZOBENCH_BUILD_CACHE=/cache \
+          docker run --rm -e SOURCE_DATE_EPOCH=${{ steps.v.outputs.epoch }} -v "$PWD:/w" -v "$RUNNER_TEMP/build-cache:/cache" -w /w -e RIZOBENCH_BUILD_CACHE=/cache \
             -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$debian" bash -euc '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gcc libc6-dev \
@@ -105,7 +106,10 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             SOURCE_COMMIT=${{ steps.v.outputs.commit }}
+            SOURCE_DATE_EPOCH=${{ steps.v.outputs.epoch }}
             MACOS_BUNDLE_DIR=dist-macos
+            RELEASE_LABEL=${{ steps.v.outputs.label }}
+            RELEASE_ARCHIVE=dist/rizo-benchlab-agent-bundles-${{ steps.v.outputs.label }}.tar.gz
           provenance: mode=max
           sbom: true
       - name: SBOM (image)
@@ -124,7 +128,7 @@ jobs:
           output-file: dist/rizo-benchlab-source-${{ steps.v.outputs.label }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - name: glibc corresponding source (LGPL-2.1)
+      - name: Verify pushed bundles and collect glibc corresponding source (LGPL-2.1)
         env:
           IMAGE_REF: ${{ steps.v.outputs.image }}@${{ steps.push.outputs.digest }}
           LABEL: ${{ steps.v.outputs.label }}
@@ -138,9 +142,11 @@ jobs:
           docker pull -q "$IMAGE_REF" >/dev/null
           cid=$(docker create "$IMAGE_REF")
           docker cp "$cid:/opt/benchlab/bundles" "$w/img"; docker rm "$cid" >/dev/null
+          python3 -I scripts/verify_release_bundles.py "dist/rizo-benchlab-agent-bundles-$LABEL.tar.gz" \
+            "$w/img" "$(git rev-parse HEAD)" "$LABEL"
           img=$(find "$w/img" -maxdepth 1 -name 'rizobench-agent-*.tar.gz' ! -name '*macos*' | head -1)
           mkdir "$w/imgx" && tar -xzf "$img" -C "$w/imgx" ./licenses/SOURCES.txt
-          diff "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt" || echo "::notice::image and release bundles used different packages; both sources are included"
+          diff "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt"
           python3 -I scripts/fetch-glibc-source.py "dist/rizo-benchlab-glibc-source-$LABEL.tar" \
             "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt"
       - name: Checksums
