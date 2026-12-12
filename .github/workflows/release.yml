@@ -108,6 +108,8 @@ jobs:
             SOURCE_COMMIT=${{ steps.v.outputs.commit }}
             SOURCE_DATE_EPOCH=${{ steps.v.outputs.epoch }}
             MACOS_BUNDLE_DIR=dist-macos
+            RELEASE_LABEL=${{ steps.v.outputs.label }}
+            RELEASE_ARCHIVE=dist/rizo-benchlab-agent-bundles-${{ steps.v.outputs.label }}.tar.gz
           provenance: mode=max
           sbom: true
       - name: SBOM (image)
@@ -126,7 +128,7 @@ jobs:
           output-file: dist/rizo-benchlab-source-${{ steps.v.outputs.label }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - name: glibc corresponding source (LGPL-2.1)
+      - name: Verify pushed bundles and collect glibc corresponding source (LGPL-2.1)
         env:
           IMAGE_REF: ${{ steps.v.outputs.image }}@${{ steps.push.outputs.digest }}
           LABEL: ${{ steps.v.outputs.label }}
@@ -140,9 +142,11 @@ jobs:
           docker pull -q "$IMAGE_REF" >/dev/null
           cid=$(docker create "$IMAGE_REF")
           docker cp "$cid:/opt/benchlab/bundles" "$w/img"; docker rm "$cid" >/dev/null
+          python3 -I scripts/verify_release_bundles.py "dist/rizo-benchlab-agent-bundles-$LABEL.tar.gz" \
+            "$w/img" "$(git rev-parse HEAD)" "$LABEL"
           img=$(find "$w/img" -maxdepth 1 -name 'rizobench-agent-*.tar.gz' ! -name '*macos*' | head -1)
           mkdir "$w/imgx" && tar -xzf "$img" -C "$w/imgx" ./licenses/SOURCES.txt
-          diff "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt" || echo "::notice::image and release bundles used different packages; both sources are included"
+          diff "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt"
           python3 -I scripts/fetch-glibc-source.py "dist/rizo-benchlab-glibc-source-$LABEL.tar" \
             "$w/rel/licenses/SOURCES.txt" "$w/imgx/licenses/SOURCES.txt"
       - name: Checksums

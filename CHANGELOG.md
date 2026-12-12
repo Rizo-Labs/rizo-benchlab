@@ -6,6 +6,8 @@ share a version number. Older agents keep working with newer servers.
 ## [Unreleased]
 
 ### Fixed
+- Parse sysbench memory operation rates that contain leading spaces.
+- Verify all three agent archives and manifests against the image before registry upload and again after pulling it.
 - Use a resolvable hostname for Compose internal TLS and verify the CA before signing in.
   Clarify enrolment expiry, Linux trust settings and the policy migration for older agents.
 - Align the Linux and Windows agent archives and manifest timestamps across both release build paths.
